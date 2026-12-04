@@ -34,6 +34,23 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private lateinit var audio: AudioManager
     private lateinit var focus: AudioFocusRequest
     private var player: MediaPlayer? = null
+    private val titleHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var lastTitle = ""
+    private fun currentTitle(): String {
+        val name = TikAccessibilityService.instance?.activeSocialName()
+        return if (name == null) "Controlando: aguardando aplicativo" else "Controlando: $name"
+    }
+    private val titleRefresh = object : Runnable {
+        override fun run() {
+            val title = currentTitle()
+            if (title != lastTitle) {
+                updateMetadata()
+                session.setQueue((0..2).map { MediaSessionCompat.QueueItem(description(it), it.toLong()) })
+                notifyChildrenChanged("root")
+            }
+            titleHandler.postDelayed(this, 750)
+        }
+    }
     private var index = 0
     private var controlMode = true
     private fun navigate(next: Boolean) {
@@ -46,7 +63,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
         PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
     private fun description(i: Int) = MediaDescriptionCompat.Builder().setMediaId("test$i")
-        .setTitle("Controle de gestos ${i+1}").setSubtitle("Scroll Auto 0.10").build()
+        .setTitle(currentTitle()).setSubtitle("Scroll Auto 0.11").build()
     override fun onCreate() {
         super.onCreate()
         audio = getSystemService(AudioManager::class.java)
@@ -68,11 +85,12 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             override fun onPlayFromSearch(query: String?, extras: Bundle?) { log("BUSCA"); play() }
         })
         session.setQueue((0..2).map { MediaSessionCompat.QueueItem(description(it), it.toLong()) })
-        session.setQueueTitle("Diagnóstico")
+        session.setQueueTitle("Scroll Auto")
         sessionToken = session.sessionToken
         publish(false)
         session.isActive = true
         running = true
+        titleHandler.post(titleRefresh)
     }
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot {
         connections = (connections + "\n" + clientPackageName).takeLast(3000)
@@ -82,10 +100,15 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) {
         result.sendResult(if (parentId == "root") (0..2).map { MediaBrowserCompat.MediaItem(description(it), MediaBrowserCompat.MediaItem.FLAG_PLAYABLE) }.toMutableList() else mutableListOf())
     }
-    private fun publish(playing: Boolean) {
+    private fun updateMetadata() {
+        lastTitle = currentTitle()
         session.setMetadata(MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID,"test$index")
-            .putString(MediaMetadataCompat.METADATA_KEY_TITLE,"Faixa de teste ${index+1}")
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE,lastTitle)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE,lastTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST,"Scroll Auto").putLong(MediaMetadataCompat.METADATA_KEY_DURATION,8000).build())
+    }
+    private fun publish(playing: Boolean) {
+        updateMetadata()
         session.setPlaybackState(PlaybackStateCompat.Builder().setActions(actions).setActiveQueueItemId(index.toLong())
             .setState(if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,0,if (playing) 1f else 0f).build())
     }
@@ -130,5 +153,5 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { pause(); stopSelf() }
         return START_NOT_STICKY
     }
-    override fun onDestroy() { pause(); session.release(); running = false; super.onDestroy() }
+    override fun onDestroy() { titleHandler.removeCallbacks(titleRefresh); pause(); session.release(); running = false; super.onDestroy() }
 }

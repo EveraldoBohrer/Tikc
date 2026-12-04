@@ -12,6 +12,15 @@ class TikAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
     override fun onDestroy() { instance = null; super.onDestroy() }
 
+    fun activeSocialName(): String? = when (rootInActiveWindow?.packageName?.toString()) {
+        "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> "TikTok"
+        "com.instagram.android" -> "Instagram"
+        "com.google.android.youtube" -> "YouTube"
+        "com.facebook.katana", "com.facebook.lite" -> "Facebook"
+        "com.kwai.video", "com.kuaishou.nebula" -> "Kwai"
+        else -> null
+    }
+
     fun swipe(next: Boolean) {
         // Gestos apenas nos aplicativos sociais selecionados.
         val foreground = rootInActiveWindow?.packageName?.toString()

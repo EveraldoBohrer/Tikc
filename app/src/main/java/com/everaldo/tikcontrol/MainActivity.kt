@@ -8,7 +8,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,72,32,32) }
-        layout.addView(TextView(this).apply { textSize = 22f; text = "Scroll Auto 0.10" })
+        layout.addView(TextView(this).apply { textSize = 22f; text = "Scroll Auto 0.11" })
         layout.addView(TextView(this).apply { text = "Próximo: deslizar para cima. Anterior: deslizar para baixo. Use somente com o veículo estacionado." })
         fun shortcut(label: String, vararg packages: String) {
             layout.addView(Button(this).apply {
