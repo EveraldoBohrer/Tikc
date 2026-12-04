@@ -61,7 +61,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun currentTitle(): String {
         val active = TikAccessibilityService.instance?.activeSocialName()
         val name = if (selected == null || selected!!.name.startsWith(active ?: "\u0000")) active else null
-        return if (name == null) "Controlando: aguardando aplicativo" else "Controlando: $name"
+        return name ?: "Aguardando"
     }
     private val titleRefresh = object : Runnable {
         override fun run() {
@@ -120,7 +120,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             b
         }.getOrNull() } ?: brandArt
         return MediaDescriptionCompat.Builder().setMediaId("social$i").setTitle(s.name)
-            .setIconBitmap(art).setSubtitle("Scroll Auto").build()
+            .setIconBitmap(art).build()
     }
     override fun onCreate() {
         super.onCreate()
@@ -166,7 +166,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART,brandArt)
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE,lastTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE,lastTitle)
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST,"Scroll Auto").putLong(MediaMetadataCompat.METADATA_KEY_DURATION,8000).build())
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION,8000).build())
     }
     private fun publish(playing: Boolean) {
         updateMetadata()
