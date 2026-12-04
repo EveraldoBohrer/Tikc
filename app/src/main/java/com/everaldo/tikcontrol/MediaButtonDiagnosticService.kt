@@ -37,6 +37,10 @@ class MediaButtonDiagnosticService : MediaBrowserService() {
             override fun onSkipToNext() { record("PRÓXIMO"); updatePlaybackState() }
             override fun onSkipToPrevious() { record("ANTERIOR"); updatePlaybackState() }
             override fun onPlay() { record("PLAY"); updatePlaybackState() }
+            override fun onPlayFromSearch(query: String?, extras: Bundle?) {
+                record("PESQUISA POR VOZ (diagnóstico, sem reprodução)")
+                updatePlaybackState()
+            }
             override fun onPause() { record("PAUSE"); updatePlaybackState() }
             override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
                 val key = if (android.os.Build.VERSION.SDK_INT >= 33)
