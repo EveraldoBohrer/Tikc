@@ -35,12 +35,18 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private lateinit var focus: AudioFocusRequest
     private var player: MediaPlayer? = null
     private var index = 0
+    private var controlMode = false
+    private fun navigate(next: Boolean) {
+        if (!controlMode) { index = (index + if (next) 1 else 2) % 3; play(); return }
+        val service = TikAccessibilityService.instance
+        if (service == null) TikAccessibilityService.gestureStatus = "Ative a acessibilidade" else service.swipe(next)
+    }
     private val actions = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
         PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or
         PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
         PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
     private fun description(i: Int) = MediaDescriptionCompat.Builder().setMediaId("test$i")
-        .setTitle("Faixa de teste ${i+1}").setSubtitle("TikControl Auto 0.7").build()
+        .setTitle("Faixa de teste ${i+1}").setSubtitle("TikControl Auto 0.8").build()
     override fun onCreate() {
         super.onCreate()
         audio = getSystemService(AudioManager::class.java)
@@ -54,8 +60,8 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             override fun onPlay() { log("PLAY"); play() }
             override fun onPause() { log("PAUSE"); pause() }
             override fun onStop() { log("STOP"); pause(); stopSelf() }
-            override fun onSkipToNext() { log("PRÓXIMO"); index = (index+1)%3; play() }
-            override fun onSkipToPrevious() { log("ANTERIOR"); index = (index+2)%3; play() }
+            override fun onSkipToNext() { log("PRÓXIMO"); navigate(true) }
+            override fun onSkipToPrevious() { log("ANTERIOR"); navigate(false) }
             override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
                 log("SELEÇÃO"); index = mediaId?.removePrefix("test")?.toIntOrNull()?.coerceIn(0,2) ?: 0; play()
             }
@@ -106,6 +112,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
                 file.writeBytes(b.array())
             }
             player = MediaPlayer().apply {
+                if (controlMode) setVolume(0f, 0f)
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
                 setDataSource(file.absolutePath); isLooping = true; prepare(); start()
             }
@@ -119,7 +126,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "com.everaldo.tikcontrol.START_TEST") { startForeground(7, notification()); play(); if (player == null) stopForeground(STOP_FOREGROUND_REMOVE) }
+        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { controlMode = intent.action == "com.everaldo.tikcontrol.START_CONTROL"; startForeground(7, notification()); play(); if (player == null) stopForeground(STOP_FOREGROUND_REMOVE) }
         if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { pause(); stopSelf() }
         return START_NOT_STICKY
     }
