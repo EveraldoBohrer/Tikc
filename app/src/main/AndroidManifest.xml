@@ -11,7 +11,7 @@
         <package android:name="com.kwai.video"/>
         <package android:name="com.kuaishou.nebula"/>
     </queries>
-    <application android:label="Scroll Auto" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:icon="@drawable/scroll_auto_icon" android:roundIcon="@drawable/scroll_auto_icon" android:label="Scroll Auto" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>

@@ -13,6 +13,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(28),dp(20),dp(24)); setBackgroundColor(Color.rgb(15,23,28)) }
+        layout.addView(ImageView(this).apply { setImageResource(R.drawable.scroll_auto_icon); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(88),dp(88)).apply { gravity = Gravity.CENTER })
         layout.addView(TextView(this).apply { textSize = 30f; text = "Scroll Auto"; setTextColor(Color.rgb(113,235,65)); gravity = Gravity.CENTER })
         layout.addView(TextView(this).apply { textSize = 15f; text = "Escolha o aplicativo"; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0,dp(12),0,dp(16)) })
         var row: LinearLayout? = null

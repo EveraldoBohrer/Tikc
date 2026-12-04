@@ -36,6 +36,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private var player: MediaPlayer? = null
     private val titleHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var lastTitle = ""
+    private val brandArt by lazy { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.scroll_auto_icon) }
     private fun currentTitle(): String {
         val name = TikAccessibilityService.instance?.activeSocialName()
         return if (name == null) "Controlando: aguardando aplicativo" else "Controlando: $name"
@@ -63,7 +64,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
         PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
     private fun description(i: Int) = MediaDescriptionCompat.Builder().setMediaId("test$i")
-        .setTitle(currentTitle()).setSubtitle("Scroll Auto 0.11").build()
+        .setIconBitmap(brandArt).setTitle(currentTitle()).setSubtitle("Scroll Auto 0.12").build()
     override fun onCreate() {
         super.onCreate()
         audio = getSystemService(AudioManager::class.java)
@@ -103,6 +104,8 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun updateMetadata() {
         lastTitle = currentTitle()
         session.setMetadata(MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID,"test$index")
+            .putBitmap(MediaMetadataCompat.METADATA_KEY_ART,brandArt)
+            .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART,brandArt)
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE,lastTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE,lastTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST,"Scroll Auto").putLong(MediaMetadataCompat.METADATA_KEY_DURATION,8000).build())
