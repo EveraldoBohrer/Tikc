@@ -1,5 +1,6 @@
 package com.everaldo.tikcontrol
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.widget.*
 import android.os.Handler
@@ -21,7 +22,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,40,32,32) }
-        layout.addView(TextView(this).apply { textSize = 18f; text = "TikControl Auto 0.6\n\nCom o carro estacionado, selecione TikControl Auto na central e reproduza uma faixa de teste. Pressione próximo/anterior no volante. O áudio contém bipes suaves. Não controla o TikTok." })
+        layout.addView(TextView(this).apply { textSize = 18f; text = "TikControl Auto 0.7\n\nCom o carro estacionado, selecione TikControl Auto na central e reproduza uma faixa de teste. Pressione próximo/anterior no volante. O áudio contém bipes suaves. Não controla o TikTok." })
+        layout.addView(Button(this).apply { text = "Iniciar teste de áudio"; setOnClickListener { startForegroundService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_TEST")) } })
+        layout.addView(Button(this).apply { text = "Parar teste"; setOnClickListener { stopService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java)) } })
         result = TextView(this).apply { textSize = 16f }
         layout.addView(result)
         setContentView(ScrollView(this).apply { addView(layout) })
