@@ -38,7 +38,8 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private var lastTitle = ""
     private val brandArt by lazy { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.scroll_auto_icon) }
     private fun currentTitle(): String {
-        val name = TikAccessibilityService.instance?.activeSocialName()
+        val active = TikAccessibilityService.instance?.activeSocialName()
+        val name = if (selected == null || selected!!.name.startsWith(active ?: "\u0000")) active else null
         return if (name == null) "Controlando: aguardando aplicativo" else "Controlando: $name"
     }
     private val titleRefresh = object : Runnable {
@@ -46,25 +47,59 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             val title = currentTitle()
             if (title != lastTitle) {
                 updateMetadata()
-                session.setQueue((0..2).map { MediaSessionCompat.QueueItem(description(it), it.toLong()) })
+                session.setQueue(listOf(MediaSessionCompat.QueueItem(MediaDescriptionCompat.Builder().setMediaId("control").setTitle(currentTitle()).setIconBitmap(brandArt).build(), 0L)))
                 notifyChildrenChanged("root")
             }
             titleHandler.postDelayed(this, 750)
         }
+    }
+    private data class Social(val name: String, val packages: List<String>)
+    private val socials = listOf(
+        Social("TikTok", listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")),
+        Social("Instagram Reels", listOf("com.instagram.android")),
+        Social("YouTube Shorts", listOf("com.google.android.youtube")),
+        Social("Facebook Reels", listOf("com.facebook.katana", "com.facebook.lite")),
+        Social("Kwai", listOf("com.kwai.video", "com.kuaishou.nebula"))
+    )
+    private var selected: Social? = null
+    private fun installed(s: Social) = s.packages.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+    private fun select(i: Int) {
+        val s = socials.getOrNull(i) ?: return
+        val pkg = installed(s) ?: return
+        val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return
+        selected = s
+        index = i
+        try {
+            val accessibility = TikAccessibilityService.instance
+            if (accessibility != null) accessibility.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            else startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) { lastEvent = "Abra ${s.name} no celular" }
+        play()
     }
     private var index = 0
     private var controlMode = true
     private fun navigate(next: Boolean) {
         if (!controlMode) { index = (index + if (next) 1 else 2) % 3; play(); return }
         val service = TikAccessibilityService.instance
+        if (selected != null && service?.activeSocialName()?.let { selected!!.name.startsWith(it) } != true) return
         if (service == null) TikAccessibilityService.gestureStatus = "Ative a acessibilidade" else service.swipe(next)
     }
     private val actions = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
         PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or
         PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
         PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
-    private fun description(i: Int) = MediaDescriptionCompat.Builder().setMediaId("test$i")
-        .setIconBitmap(brandArt).setTitle(currentTitle()).setSubtitle("Scroll Auto 0.12").build()
+    private fun description(i: Int): MediaDescriptionCompat {
+        val s = socials[i]
+        val art = installed(s)?.let { pkg -> runCatching {
+            val d = packageManager.getApplicationIcon(pkg)
+            val b = android.graphics.Bitmap.createBitmap(96,96,android.graphics.Bitmap.Config.ARGB_8888)
+            d.setBounds(0,0,96,96)
+            d.draw(android.graphics.Canvas(b))
+            b
+        }.getOrNull() } ?: brandArt
+        return MediaDescriptionCompat.Builder().setMediaId("social$i").setTitle(s.name)
+            .setIconBitmap(art).setSubtitle("Scroll Auto").build()
+    }
     override fun onCreate() {
         super.onCreate()
         audio = getSystemService(AudioManager::class.java)
@@ -81,9 +116,9 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             override fun onSkipToNext() { log("PRÓXIMO"); navigate(true) }
             override fun onSkipToPrevious() { log("ANTERIOR"); navigate(false) }
             override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
-                log("SELEÇÃO"); index = mediaId?.removePrefix("test")?.toIntOrNull()?.coerceIn(0,2) ?: 0; play()
+                log("SELEÇÃO"); mediaId?.takeIf { it.startsWith("social") }?.removePrefix("social")?.toIntOrNull()?.let { select(it) }
             }
-            override fun onPlayFromSearch(query: String?, extras: Bundle?) { log("BUSCA"); play() }
+            override fun onPlayFromSearch(query: String?, extras: Bundle?) { log("BUSCA") }
         })
         session.setQueue((0..2).map { MediaSessionCompat.QueueItem(description(it), it.toLong()) })
         session.setQueueTitle("Scroll Auto")
@@ -99,11 +134,11 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         return BrowserRoot("root", null)
     }
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) {
-        result.sendResult(if (parentId == "root") (0..2).map { MediaBrowserCompat.MediaItem(description(it), MediaBrowserCompat.MediaItem.FLAG_PLAYABLE) }.toMutableList() else mutableListOf())
+        result.sendResult(if (parentId == "root") socials.indices.filter { installed(socials[it]) != null }.map { MediaBrowserCompat.MediaItem(description(it), MediaBrowserCompat.MediaItem.FLAG_PLAYABLE) }.toMutableList() else mutableListOf())
     }
     private fun updateMetadata() {
         lastTitle = currentTitle()
-        session.setMetadata(MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID,"test$index")
+        session.setMetadata(MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID,"control")
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ART,brandArt)
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART,brandArt)
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE,lastTitle)
@@ -112,7 +147,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     private fun publish(playing: Boolean) {
         updateMetadata()
-        session.setPlaybackState(PlaybackStateCompat.Builder().setActions(actions).setActiveQueueItemId(index.toLong())
+        session.setPlaybackState(PlaybackStateCompat.Builder().setActions(actions).setActiveQueueItemId(0L)
             .setState(if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,0,if (playing) 1f else 0f).build())
     }
     private fun notification(): Notification {
@@ -152,7 +187,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { controlMode = true; startForeground(7, notification()); play(); if (player == null) stopForeground(STOP_FOREGROUND_REMOVE) }
+        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { controlMode = true; selected = socials.firstOrNull { it.packages.contains(intent.getStringExtra("selected_package")) }; startForeground(7, notification()); play(); if (player == null) stopForeground(STOP_FOREGROUND_REMOVE) }
         if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { pause(); stopSelf() }
         return START_NOT_STICKY
     }
