@@ -35,6 +35,27 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private lateinit var focus: AudioFocusRequest
     private var player: MediaPlayer? = null
     private val titleHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var shortcutsVisible = false
+    private val hideShortcuts = Runnable {
+        shortcutsVisible = false
+        refreshQueue()
+    }
+    private fun refreshQueue() {
+        val items = mutableListOf(MediaSessionCompat.QueueItem(
+            MediaDescriptionCompat.Builder().setMediaId("control").setTitle(currentTitle()).setIconBitmap(brandArt).build(), 0L))
+        if (shortcutsVisible) socials.indices.filter { installed(socials[it]) != null }.forEach {
+            items.add(MediaSessionCompat.QueueItem(description(it), (it + 1).toLong()))
+        }
+        session.setQueue(items)
+    }
+    private fun revealShortcuts() {
+        if (!shortcutsVisible) {
+            shortcutsVisible = true
+            refreshQueue()
+        }
+        titleHandler.removeCallbacks(hideShortcuts)
+        titleHandler.postDelayed(hideShortcuts, 10000L)
+    }
     private var lastTitle = ""
     private val brandArt by lazy { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.scroll_auto_icon) }
     private fun currentTitle(): String {
@@ -47,7 +68,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             val title = currentTitle()
             if (title != lastTitle) {
                 updateMetadata()
-                session.setQueue(listOf(MediaSessionCompat.QueueItem(MediaDescriptionCompat.Builder().setMediaId("control").setTitle(currentTitle()).setIconBitmap(brandArt).build(), 0L)))
+                refreshQueue()
                 notifyChildrenChanged("root")
             }
             titleHandler.postDelayed(this, 750)
@@ -79,6 +100,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private var index = 0
     private var controlMode = true
     private fun navigate(next: Boolean) {
+        revealShortcuts()
         if (!controlMode) { index = (index + if (next) 1 else 2) % 3; play(); return }
         val service = TikAccessibilityService.instance
         if (selected != null && service?.activeSocialName()?.let { selected!!.name.startsWith(it) } != true) return
@@ -87,7 +109,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private val actions = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
         PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or
         PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
-        PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
+        PlaybackStateCompat.ACTION_SKIP_TO_QUEUE_ITEM or PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
     private fun description(i: Int): MediaDescriptionCompat {
         val s = socials[i]
         val art = installed(s)?.let { pkg -> runCatching {
@@ -115,12 +137,13 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             override fun onStop() { log("STOP"); pause(); stopSelf() }
             override fun onSkipToNext() { log("PRÓXIMO"); navigate(true) }
             override fun onSkipToPrevious() { log("ANTERIOR"); navigate(false) }
+            override fun onSkipToQueueItem(id: Long) { if (shortcutsVisible && id in 1L..socials.size.toLong()) select((id - 1).toInt()) }
             override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
                 log("SELEÇÃO"); mediaId?.takeIf { it.startsWith("social") }?.removePrefix("social")?.toIntOrNull()?.let { select(it) }
             }
             override fun onPlayFromSearch(query: String?, extras: Bundle?) { log("BUSCA") }
         })
-        session.setQueue((0..2).map { MediaSessionCompat.QueueItem(description(it), it.toLong()) })
+        refreshQueue()
         session.setQueueTitle("Scroll Auto")
         sessionToken = session.sessionToken
         publish(false)
@@ -191,5 +214,5 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { pause(); stopSelf() }
         return START_NOT_STICKY
     }
-    override fun onDestroy() { titleHandler.removeCallbacks(titleRefresh); pause(); session.release(); running = false; super.onDestroy() }
+    override fun onDestroy() { titleHandler.removeCallbacks(hideShortcuts); titleHandler.removeCallbacks(titleRefresh); pause(); session.release(); running = false; super.onDestroy() }
 }
