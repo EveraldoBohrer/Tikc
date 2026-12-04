@@ -13,9 +13,9 @@ class TikAccessibilityService : AccessibilityService() {
     override fun onDestroy() { instance = null; super.onDestroy() }
 
     fun swipe(next: Boolean) {
-        // Somente com TikTok em primeiro plano; não controla apps arbitrários.
+        // Gestos apenas nos aplicativos sociais selecionados.
         val foreground = rootInActiveWindow?.packageName?.toString()
-        if (foreground !in setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")) { gestureStatus = "TikTok não está em primeiro plano: $foreground"; return }
+        if (foreground !in setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.instagram.android", "com.google.android.youtube", "com.facebook.katana", "com.facebook.lite", "com.kwai.video", "com.kuaishou.nebula")) { gestureStatus = "Rede social compatível não está em primeiro plano: $foreground"; return }
         val dm = resources.displayMetrics
         val x = dm.widthPixels / 2f
         val start = dm.heightPixels * (if (next) 0.75f else 0.30f)

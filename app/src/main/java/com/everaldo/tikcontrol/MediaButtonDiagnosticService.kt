@@ -35,7 +35,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private lateinit var focus: AudioFocusRequest
     private var player: MediaPlayer? = null
     private var index = 0
-    private var controlMode = false
+    private var controlMode = true
     private fun navigate(next: Boolean) {
         if (!controlMode) { index = (index + if (next) 1 else 2) % 3; play(); return }
         val service = TikAccessibilityService.instance
@@ -46,7 +46,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
         PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
     private fun description(i: Int) = MediaDescriptionCompat.Builder().setMediaId("test$i")
-        .setTitle("Faixa de teste ${i+1}").setSubtitle("TikControl Auto 0.8").build()
+        .setTitle("Controle de gestos ${i+1}").setSubtitle("TikControl Auto 0.9").build()
     override fun onCreate() {
         super.onCreate()
         audio = getSystemService(AudioManager::class.java)
@@ -92,7 +92,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("diagnostic","Diagnóstico de mídia",NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(this,"diagnostic").setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("TikControl Auto").setContentText("Teste de comandos do volante")
+            .setContentTitle("TikControl Auto").setContentText("Conversor de gestos ativo")
             .setContentIntent(session.controller.sessionActivity).build()
     }
     private fun play() {
@@ -126,7 +126,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { controlMode = intent.action == "com.everaldo.tikcontrol.START_CONTROL"; startForeground(7, notification()); play(); if (player == null) stopForeground(STOP_FOREGROUND_REMOVE) }
+        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { controlMode = true; startForeground(7, notification()); play(); if (player == null) stopForeground(STOP_FOREGROUND_REMOVE) }
         if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { pause(); stopSelf() }
         return START_NOT_STICKY
     }
