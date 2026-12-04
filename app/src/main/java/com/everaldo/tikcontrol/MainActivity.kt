@@ -6,34 +6,42 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32) }
-        val info = TextView(this).apply {
-            text = "TikControl Auto 0.2 — diagnóstico dos botões do volante\n\nCom o carro ESTACIONADO, ligue o diagnóstico, pressione próximo/anterior no volante e toque em Atualizar resultado. O Android pode enviar os comandos a outro aplicativo.\n\nNão use durante a condução."
-            textSize = 18f
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 40, 32, 32)
         }
-        val result = TextView(this).apply { textSize = 18f; text = MediaButtonDiagnosticService.lastEvent }
+        val info = TextView(this).apply {
+            text = "TikControl Auto 0.3 — diagnóstico\n\nCom a Toro ESTACIONADA, inicie o diagnóstico e pressione os botões do volante. Depois atualize o resultado. Se o Spotify avançar e o contador continuar em zero, o comando não chegou à sessão deste aplicativo. Isso não prova bloqueio definitivo do Android Auto.\n\nO diagnóstico não controla o TikTok nem altera o Spotify."
+            textSize = 17f
+        }
+        val result = TextView(this).apply { textSize = 18f }
+        fun refresh() {
+            val access = TikAccessibilityService.instance != null
+            val foreground = TikAccessibilityService.instance?.rootInActiveWindow?.packageName?.toString()
+            result.text = "Sessão de diagnóstico: ${if (MediaButtonDiagnosticService.running) "ativa" else "parada"}\nEventos recebidos: ${MediaButtonDiagnosticService.eventCount}\nÚltimo evento: ${MediaButtonDiagnosticService.lastEvent}\nAcessibilidade: ${if (access) "habilitada" else "não conectada"}\nJanela ativa observada: ${foreground ?: "indisponível"}\n\nA janela ativa não revela necessariamente qual aplicativo está reproduzindo áudio."
+        }
         val start = Button(this).apply {
             text = "Iniciar diagnóstico"
-            setOnClickListener { startService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java)); result.text = MediaButtonDiagnosticService.lastEvent }
+            setOnClickListener { startService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java)); refresh() }
         }
-        val refresh = Button(this).apply {
-            text = "Atualizar resultado"
-            setOnClickListener { result.text = MediaButtonDiagnosticService.lastEvent }
-        }
+        val update = Button(this).apply { text = "Atualizar resultado"; setOnClickListener { refresh() } }
         val stop = Button(this).apply {
             text = "Parar diagnóstico"
-            setOnClickListener { stopService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java)); result.text = "Diagnóstico parado" }
+            setOnClickListener { stopService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java)); refresh() }
         }
         val settings = Button(this).apply {
-            text = "Configurar acessibilidade (teste futuro)"
+            text = "Configurar acessibilidade (opcional)"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
-        layout.addView(info); layout.addView(start); layout.addView(refresh); layout.addView(stop); layout.addView(result); layout.addView(settings)
-        setContentView(layout)
+        layout.addView(info); layout.addView(start); layout.addView(update)
+        layout.addView(stop); layout.addView(result); layout.addView(settings)
+        setContentView(ScrollView(this).apply { addView(layout) })
+        refresh()
     }
 }
