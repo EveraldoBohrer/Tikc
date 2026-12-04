@@ -46,7 +46,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
         PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
     private fun description(i: Int) = MediaDescriptionCompat.Builder().setMediaId("test$i")
-        .setTitle("Controle de gestos ${i+1}").setSubtitle("TikControl Auto 0.9").build()
+        .setTitle("Controle de gestos ${i+1}").setSubtitle("Scroll Auto 0.10").build()
     override fun onCreate() {
         super.onCreate()
         audio = getSystemService(AudioManager::class.java)
@@ -85,14 +85,14 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun publish(playing: Boolean) {
         session.setMetadata(MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID,"test$index")
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE,"Faixa de teste ${index+1}")
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST,"TikControl Auto").putLong(MediaMetadataCompat.METADATA_KEY_DURATION,8000).build())
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST,"Scroll Auto").putLong(MediaMetadataCompat.METADATA_KEY_DURATION,8000).build())
         session.setPlaybackState(PlaybackStateCompat.Builder().setActions(actions).setActiveQueueItemId(index.toLong())
             .setState(if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,0,if (playing) 1f else 0f).build())
     }
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("diagnostic","Diagnóstico de mídia",NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(this,"diagnostic").setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("TikControl Auto").setContentText("Conversor de gestos ativo")
+            .setContentTitle("Scroll Auto").setContentText("Conversor de gestos ativo")
             .setContentIntent(session.controller.sessionActivity).build()
     }
     private fun play() {

@@ -8,7 +8,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,72,32,32) }
-        layout.addView(TextView(this).apply { textSize = 22f; text = "TikControl Auto 0.9" })
+        layout.addView(TextView(this).apply { textSize = 22f; text = "Scroll Auto 0.10" })
         layout.addView(TextView(this).apply { text = "Próximo: deslizar para cima. Anterior: deslizar para baixo. Use somente com o veículo estacionado." })
         fun shortcut(label: String, vararg packages: String) {
             layout.addView(Button(this).apply {
@@ -18,7 +18,7 @@ class MainActivity : Activity() {
                     if (launch == null) {
                         Toast.makeText(this@MainActivity, "Aplicativo não instalado", Toast.LENGTH_LONG).show()
                     } else if (TikAccessibilityService.instance == null) {
-                        Toast.makeText(this@MainActivity, "Ative o serviço TikControl na acessibilidade e volte", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@MainActivity, "Ative o serviço Scroll Auto na acessibilidade e volte", Toast.LENGTH_LONG).show()
                         startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     } else {
                         startForegroundService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL"))
