@@ -17,7 +17,7 @@ class MainActivity : Activity() {
             setPadding(32, 40, 32, 32)
         }
         val info = TextView(this).apply {
-            text = "TikControl Auto 0.3 — diagnóstico\n\nCom a Toro ESTACIONADA, inicie o diagnóstico e pressione os botões do volante. Depois atualize o resultado. Se o Spotify avançar e o contador continuar em zero, o comando não chegou à sessão deste aplicativo. Isso não prova bloqueio definitivo do Android Auto.\n\nO diagnóstico não controla o TikTok nem altera o Spotify."
+            text = "TikControl Auto 0.4 — diagnóstico\n\nCom a Toro ESTACIONADA, inicie o diagnóstico e pressione os botões do volante. Depois atualize o resultado. Se o Spotify avançar e o contador continuar em zero, o comando não chegou à sessão deste aplicativo. Isso não prova bloqueio definitivo do Android Auto.\n\nA versão 0.4 tenta aparecer como aplicativo de mídia no Android Auto. Se aparecer, selecione TikControl na central para testar os botões. Não reproduz áudio nem controla o TikTok. O Spotify poderá deixar de receber os comandos durante o teste."
             textSize = 17f
         }
         val result = TextView(this).apply { textSize = 18f }
