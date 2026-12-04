@@ -3,7 +3,7 @@ package com.everaldo.tikcontrol
 import android.content.Intent
 import android.media.MediaDescription
 import android.media.browse.MediaBrowser
-import android.media.browse.MediaBrowserService
+import android.service.media.MediaBrowserService
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Bundle
