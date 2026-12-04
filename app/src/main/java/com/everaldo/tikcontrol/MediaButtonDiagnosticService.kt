@@ -15,6 +15,7 @@ import java.util.Locale
 /** Experimental Android Auto media browser: diagnostics only, no TikTok actions. */
 class MediaButtonDiagnosticService : MediaBrowserService() {
     private lateinit var session: MediaSession
+    private var playing = false
     companion object {
         @Volatile var lastEvent = "Nenhum comando recebido"
             private set
@@ -36,29 +37,34 @@ class MediaButtonDiagnosticService : MediaBrowserService() {
         session.setCallback(object : MediaSession.Callback() {
             override fun onSkipToNext() { record("PRÓXIMO"); updatePlaybackState() }
             override fun onSkipToPrevious() { record("ANTERIOR"); updatePlaybackState() }
-            override fun onPlay() { record("PLAY"); updatePlaybackState() }
+            override fun onPlay() { playing = true; record("PLAY"); updatePlaybackState() }
+            override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
+                if (mediaId == "diagnostic_item") { playing = true; record("ITEM SELECIONADO"); updatePlaybackState() }
+            }
+            override fun onStop() { playing = false; record("STOP"); updatePlaybackState() }
             override fun onPlayFromSearch(query: String?, extras: Bundle?) {
                 record("PESQUISA POR VOZ (diagnóstico, sem reprodução)")
                 updatePlaybackState()
             }
-            override fun onPause() { record("PAUSE"); updatePlaybackState() }
+            override fun onPause() { playing = false; record("PAUSE"); updatePlaybackState() }
             override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
                 val key = if (android.os.Build.VERSION.SDK_INT >= 33)
                     mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
                 else @Suppress("DEPRECATION") mediaButtonIntent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
-                if (key?.action == KeyEvent.ACTION_DOWN) {
+                if (key?.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
                     when (key.keyCode) {
                         KeyEvent.KEYCODE_MEDIA_NEXT -> { record("PRÓXIMO (tecla)"); return true }
                         KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { record("ANTERIOR (tecla)"); return true }
-                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { record("PLAY/PAUSE (tecla)"); return true }
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { playing = !playing; record("PLAY/PAUSE (tecla)"); updatePlaybackState(); return true }
                     }
                 }
                 return super.onMediaButtonEvent(mediaButtonIntent)
             }
         })
         session.setMetadata(android.media.MediaMetadata.Builder()
+            .putString(android.media.MediaMetadata.METADATA_KEY_MEDIA_ID, "diagnostic_item")
             .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "Teste dos botões do volante")
-            .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "TikControl Auto 0.4 — diagnóstico")
+            .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "TikControl Auto 0.5 — diagnóstico")
             .build())
         updatePlaybackState()
         session.isActive = true
@@ -71,8 +77,9 @@ class MediaButtonDiagnosticService : MediaBrowserService() {
     private fun updatePlaybackState() {
         session.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
-                PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE)
-            .setState(PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+                PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+                PlaybackState.ACTION_PLAY_FROM_MEDIA_ID or PlaybackState.ACTION_PLAY_FROM_SEARCH or PlaybackState.ACTION_STOP)
+            .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, 0L, if (playing) 1f else 0f)
             .build())
     }
 
