@@ -132,6 +132,24 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         session.setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         session.setCallback(object : MediaSessionCompat.Callback() {
             private fun log(label: String) = record(label, session.currentControllerInfo.packageName)
+            override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
+                val key = if (android.os.Build.VERSION.SDK_INT >= 33)
+                    mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java)
+                else {
+                    @Suppress("DEPRECATION")
+                    mediaButtonEvent.getParcelableExtra<android.view.KeyEvent>(Intent.EXTRA_KEY_EVENT)
+                }
+                if (key != null && (key.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_NEXT ||
+                            key.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)) {
+                    if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+                        val next = key.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+                        log(if (next) "PRÓXIMO (tecla)" else "ANTERIOR (tecla)")
+                        navigate(next)
+                    }
+                    return true
+                }
+                return super.onMediaButtonEvent(mediaButtonEvent)
+            }
             override fun onPlay() { log("PLAY"); play() }
             override fun onPause() { log("PAUSE"); pause() }
             override fun onStop() { log("STOP"); pause(); stopSelf() }
