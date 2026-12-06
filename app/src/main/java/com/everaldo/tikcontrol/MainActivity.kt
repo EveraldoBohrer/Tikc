@@ -17,7 +17,22 @@ class MainActivity : Activity() {
     }
     private var settingsOpen = false
     private fun base() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(24)); setBackgroundColor(Color.rgb(15,23,28)) }
-    private fun display(layout: LinearLayout) { setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(15,23,28)); addView(layout) }) }
+    private fun display(layout: LinearLayout) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(15,23,28))
+            addView(layout)
+            setOnApplyWindowInsetsListener { view, insets ->
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    val safe = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                    view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                }
+                insets
+            }
+        }
+        setContentView(scroll)
+        scroll.requestApplyInsets()
+    }
     private fun showSettings() {
         settingsOpen = true
         val layout = base()
@@ -110,14 +125,24 @@ class MainActivity : Activity() {
         settingsOpen = false
         val layout = base()
         fun tr(pt: String, es: String, en: String) = ControlPrefs.tr(pt,es,en)
-        val header = LinearLayout(this).apply { gravity = Gravity.END }
+        layout.addView(TextView(this).apply {
+            text = "Scroll Auto"
+            textSize = 26f
+            setTextColor(Color.rgb(113,235,65))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0,dp(8),0,dp(12))
+        })
+        val header = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0,dp(4),0,dp(12)) }
         header.addView(ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_preferences)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(10),dp(10),dp(10),dp(10))
             setColorFilter(Color.WHITE)
             setBackgroundColor(Color.TRANSPARENT)
             contentDescription = tr("Configurações","Configuración","Settings")
             setOnClickListener { showSettings() }
-        }, LinearLayout.LayoutParams(dp(48),dp(48)))
+        }, LinearLayout.LayoutParams(dp(64),dp(64)))
         layout.addView(header)
         var row: LinearLayout? = null
         var count = 0
