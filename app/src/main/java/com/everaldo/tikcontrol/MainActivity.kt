@@ -12,10 +12,17 @@ class MainActivity : Activity() {
     private fun panel(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(18).toFloat() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(28),dp(20),dp(24)); setBackgroundColor(Color.rgb(15,23,28)) }
-        layout.addView(ImageView(this).apply { setImageResource(R.drawable.scroll_auto_icon); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(88),dp(88)).apply { gravity = Gravity.CENTER })
-        layout.addView(TextView(this).apply { textSize = 30f; text = "Scroll Auto"; setTextColor(Color.rgb(113,235,65)); gravity = Gravity.CENTER })
-        layout.addView(TextView(this).apply { textSize = 15f; text = ControlPrefs.tr("Escolha o aplicativo","Elija la aplicación","Choose an app"); setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0,dp(12),0,dp(16)) })
+        AutoDim(this).restore()
+        showHome()
+    }
+    private var settingsOpen = false
+    private fun base() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(24)); setBackgroundColor(Color.rgb(15,23,28)) }
+    private fun display(layout: LinearLayout) { setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(15,23,28)); addView(layout) }) }
+    private fun showSettings() {
+        settingsOpen = true
+        val layout = base()
+        layout.addView(Button(this).apply { text = ControlPrefs.tr("‹ Voltar","‹ Volver","‹ Back"); setOnClickListener { showHome() } })
+        layout.addView(TextView(this).apply { text = ControlPrefs.tr("Configurações","Configuración","Settings"); textSize = 24f; setTextColor(Color.WHITE) })
         val prefs = ControlPrefs.prefs(this)
         fun tr(pt: String, es: String, en: String) = ControlPrefs.tr(pt,es,en)
         layout.addView(Switch(this).apply {
@@ -64,7 +71,7 @@ class MainActivity : Activity() {
                 val chosen = ControlPrefs.custom(this@MainActivity).toMutableSet()
                 android.app.AlertDialog.Builder(this@MainActivity).setTitle(text)
                     .setMultiChoiceItems(apps.map { ControlPrefs.label(this@MainActivity,it) }.toTypedArray(),apps.map { it in chosen }.toBooleanArray()) { _, i, checked -> if(checked) chosen.add(apps[i]) else chosen.remove(apps[i]) }
-                    .setPositiveButton("OK") { _, _ -> prefs.edit().putStringSet("custom",chosen).apply(); recreate() }.setNegativeButton(android.R.string.cancel,null).show()
+                    .setPositiveButton("OK") { _, _ -> prefs.edit().putStringSet("custom",chosen).apply(); showSettings() }.setNegativeButton(android.R.string.cancel,null).show()
             }
         })
         layout.addView(Button(this).apply {
@@ -82,7 +89,6 @@ class MainActivity : Activity() {
                     }.setNegativeButton(android.R.string.cancel,null).show()
             }
         })
-        AutoDim(this).restore()
         layout.addView(Switch(this).apply {
             text = tr("Brilho automático com recuperação por movimento","Brillo automático con recuperación por movimiento","Automatic brightness with motion recovery")
             setTextColor(Color.WHITE); isChecked = prefs.getBoolean("auto_dim",false)
@@ -95,9 +101,28 @@ class MainActivity : Activity() {
             }
         })
         slider(tr("Sensibilidade de movimento","Sensibilidad de movimiento","Motion sensitivity"),"motion_sensitivity",1,10,5)
+        layout.addView(Button(this).apply { text = ControlPrefs.tr("Parar controle","Detener control","Stop control"); setOnClickListener { ControlPrefs.parked = false; stopService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java)); showHome() } })
+        layout.addView(TextView(this).apply { text = ControlPrefs.tr("Use somente com o veículo estacionado.","Use solo con el vehículo estacionado.","Use only while parked."); setTextColor(Color.LTGRAY); gravity = Gravity.CENTER; setPadding(0,dp(12),0,0) })
+        display(layout)
+    }
+    override fun onBackPressed() { if (settingsOpen) showHome() else super.onBackPressed() }
+    private fun showHome() {
+        settingsOpen = false
+        val layout = base()
+        fun tr(pt: String, es: String, en: String) = ControlPrefs.tr(pt,es,en)
+        val header = LinearLayout(this).apply { gravity = Gravity.END }
+        header.addView(ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_preferences)
+            setColorFilter(Color.WHITE)
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = tr("Configurações","Configuración","Settings")
+            setOnClickListener { showSettings() }
+        }, LinearLayout.LayoutParams(dp(48),dp(48)))
+        layout.addView(header)
         var row: LinearLayout? = null
         var count = 0
         fun shortcut(label: String, vararg packages: String) {
+            if (packages.none { packageManager.getLaunchIntentForPackage(it) != null }) return
             if (count % 2 == 0) {
                 row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
                 layout.addView(row)
@@ -119,7 +144,7 @@ class MainActivity : Activity() {
             tile.addView(TextView(this).apply { text = label; textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0,dp(8),0,0) })
             if (installed == null) tile.addView(TextView(this).apply { text = "Não instalado"; textSize = 11f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER })
             tile.setOnClickListener {
-                if (!ControlPrefs.parked) { Toast.makeText(this, tr("Confirme que está estacionado","Confirme que está estacionado","Confirm parked first"),Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                
                 val launch = packages.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
                 if (launch == null) {
                     Toast.makeText(this, "Aplicativo não instalado", Toast.LENGTH_LONG).show()
@@ -127,8 +152,14 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "Ative o serviço Scroll Auto na acessibilidade e volte", Toast.LENGTH_LONG).show()
                     startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } else {
-                    startService(Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL").putExtra("selected_package", launch.component?.packageName))
-                    startActivity(launch)
+                    fun openSelected() {
+                        startService(Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL").putExtra("selected_package", launch.component?.packageName))
+                        startActivity(launch)
+                    }
+                    if (ControlPrefs.parked) openSelected() else android.app.AlertDialog.Builder(this)
+                        .setMessage(tr("Confirma que o veículo está estacionado?","¿Confirma que el vehículo está estacionado?","Confirm the vehicle is parked?"))
+                        .setPositiveButton(android.R.string.ok) { _, _ -> ControlPrefs.parked = true; openSelected() }
+                        .setNegativeButton(android.R.string.cancel,null).show()
                 }
             }
             row!!.addView(tile, LinearLayout.LayoutParams(0,dp(140),1f).apply { setMargins(dp(5),dp(5),dp(5),dp(5)) })
@@ -138,10 +169,8 @@ class MainActivity : Activity() {
         shortcut("YouTube Shorts", "com.google.android.youtube")
         shortcut("Facebook Reels", "com.facebook.katana", "com.facebook.lite")
         shortcut("Kwai", "com.kwai.video", "com.kuaishou.nebula")
-        ControlPrefs.custom(this).forEach { shortcut(ControlPrefs.label(this,it),it) }
+        ControlPrefs.custom(this).filter { it !in setOf("com.zhiliaoapp.musically","com.ss.android.ugc.trill","com.instagram.android","com.google.android.youtube","com.facebook.katana","com.facebook.lite","com.kwai.video","com.kuaishou.nebula") }.forEach { shortcut(ControlPrefs.label(this,it),it) }
         if (count % 2 != 0) row!!.addView(Space(this), LinearLayout.LayoutParams(0,dp(140),1f))
-        layout.addView(Button(this).apply { text = ControlPrefs.tr("Parar controle","Detener control","Stop control"); setOnClickListener { ControlPrefs.parked = false; stopService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java)); recreate() } })
-        layout.addView(TextView(this).apply { text = ControlPrefs.tr("Use somente com o veículo estacionado.","Use solo con el vehículo estacionado.","Use only while parked."); setTextColor(Color.LTGRAY); gravity = Gravity.CENTER; setPadding(0,dp(12),0,0) })
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(15,23,28)); addView(layout) })
+        display(layout)
     }
 }
