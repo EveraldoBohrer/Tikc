@@ -18,19 +18,23 @@ class TikAccessibilityService : AccessibilityService() {
         "com.google.android.youtube" -> "YouTube"
         "com.facebook.katana", "com.facebook.lite" -> "Facebook"
         "com.kwai.video", "com.kuaishou.nebula" -> "Kwai"
-        else -> null
+        else -> rootInActiveWindow?.packageName?.toString()?.takeIf { ControlPrefs.allowed(this,it) }?.let { ControlPrefs.label(this,it) }
     }
 
     fun swipe(next: Boolean) {
+        if (!ControlPrefs.parked) { gestureStatus = "Parked confirmation required"; return }
+        val prefs = ControlPrefs.prefs(this)
+        val forward = next xor prefs.getBoolean("reverse",false)
+        val distance = prefs.getInt("distance",45).coerceIn(20,70)/200f
         // Gestos apenas nos aplicativos sociais selecionados.
         val foreground = rootInActiveWindow?.packageName?.toString()
-        if (foreground !in setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.instagram.android", "com.google.android.youtube", "com.facebook.katana", "com.facebook.lite", "com.kwai.video", "com.kuaishou.nebula")) { gestureStatus = "Rede social compatível não está em primeiro plano: $foreground"; return }
+        if (!ControlPrefs.allowed(this,foreground)) { gestureStatus = "Rede social compatível não está em primeiro plano: $foreground"; return }
         val dm = resources.displayMetrics
         val x = dm.widthPixels / 2f
-        val start = dm.heightPixels * (if (next) 0.75f else 0.30f)
-        val end = dm.heightPixels * (if (next) 0.30f else 0.75f)
+        val start = dm.heightPixels * (if (forward) 0.5f+distance else 0.5f-distance)
+        val end = dm.heightPixels * (if (forward) 0.5f-distance else 0.5f+distance)
         val path = Path().apply { moveTo(x, start); lineTo(x, end) }
-        val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 350)).build(), object : GestureResultCallback() {
+        val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, prefs.getInt("duration",350).coerceIn(150,800).toLong())).build(), object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) { gestureStatus = if (next) "Avanço executado" else "Retorno executado" }
             override fun onCancelled(gestureDescription: GestureDescription?) { gestureStatus = "Gesto cancelado" }
         }, null)

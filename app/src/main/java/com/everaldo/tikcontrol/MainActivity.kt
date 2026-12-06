@@ -15,7 +15,58 @@ class MainActivity : Activity() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(28),dp(20),dp(24)); setBackgroundColor(Color.rgb(15,23,28)) }
         layout.addView(ImageView(this).apply { setImageResource(R.drawable.scroll_auto_icon); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(88),dp(88)).apply { gravity = Gravity.CENTER })
         layout.addView(TextView(this).apply { textSize = 30f; text = "Scroll Auto"; setTextColor(Color.rgb(113,235,65)); gravity = Gravity.CENTER })
-        layout.addView(TextView(this).apply { textSize = 15f; text = "Escolha o aplicativo"; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0,dp(12),0,dp(16)) })
+        layout.addView(TextView(this).apply { textSize = 15f; text = ControlPrefs.tr("Escolha o aplicativo","Elija la aplicación","Choose an app"); setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0,dp(12),0,dp(16)) })
+        val prefs = ControlPrefs.prefs(this)
+        fun tr(pt: String, es: String, en: String) = ControlPrefs.tr(pt,es,en)
+        layout.addView(Switch(this).apply {
+            text = tr("Confirmo: veículo estacionado", "Confirmo: vehículo estacionado", "Confirm: vehicle parked")
+            setTextColor(Color.WHITE); isChecked = ControlPrefs.parked
+            setOnCheckedChangeListener { _, checked -> ControlPrefs.parked = checked }
+        })
+        layout.addView(Switch(this).apply {
+            text = tr("Reconexão da sessão", "Reconexión de sesión", "Session reconnection")
+            setTextColor(Color.WHITE); isChecked = prefs.getBoolean("reconnect",true)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reconnect",checked).apply() }
+        })
+        layout.addView(Switch(this).apply {
+            text = tr("Inverter gestos", "Invertir gestos", "Reverse gestures")
+            setTextColor(Color.WHITE); isChecked = prefs.getBoolean("reverse",false)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reverse",checked).apply() }
+        })
+        fun slider(label: String, key: String, min: Int, max: Int, initial: Int) {
+            val value = TextView(this).apply { setTextColor(Color.WHITE) }
+            layout.addView(value)
+            layout.addView(SeekBar(this).apply {
+                this.max = max-min; progress = prefs.getInt(key,initial)-min
+                value.text = "$label: ${progress+min}"
+                setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, p: Int, user: Boolean) { value.text = "$label: ${p+min}"; if(user) prefs.edit().putInt(key,p+min).apply() }
+                    override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+                })
+            })
+        }
+        slider(tr("Distância (%)","Distancia (%)","Distance (%)"),"distance",20,70,45)
+        slider(tr("Duração (ms)","Duración (ms)","Duration (ms)"),"duration",150,800,350)
+        layout.addView(Button(this).apply {
+            text = tr("Autodiagnóstico","Autodiagnóstico","Diagnostics")
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity).setTitle(text)
+                    .setMessage("Accessibility: ${TikAccessibilityService.instance != null}\nSession: ${MediaButtonDiagnosticService.running}\nParked confirmation: ${ControlPrefs.parked}\nEvents: ${MediaButtonDiagnosticService.eventCount}\n${MediaButtonDiagnosticService.lastEvent}\n${TikAccessibilityService.gestureStatus}\n${MediaButtonDiagnosticService.connections}")
+                    .setPositiveButton("OK",null).show()
+            }
+        })
+        layout.addView(Button(this).apply {
+            text = tr("Adicionar / remover aplicativos","Añadir / quitar aplicaciones","Add / remove apps")
+            setOnClickListener {
+                val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+                    .map { it.activityInfo.packageName }.distinct().filter { it != packageName }.sortedBy { ControlPrefs.label(this@MainActivity,it) }
+                val chosen = ControlPrefs.custom(this@MainActivity).toMutableSet()
+                android.app.AlertDialog.Builder(this@MainActivity).setTitle(text)
+                    .setMultiChoiceItems(apps.map { ControlPrefs.label(this@MainActivity,it) }.toTypedArray(),apps.map { it in chosen }.toBooleanArray()) { _, i, checked -> if(checked) chosen.add(apps[i]) else chosen.remove(apps[i]) }
+                    .setPositiveButton("OK") { _, _ -> prefs.edit().putStringSet("custom",chosen).apply(); recreate() }.setNegativeButton(android.R.string.cancel,null).show()
+            }
+        })
         var row: LinearLayout? = null
         var count = 0
         fun shortcut(label: String, vararg packages: String) {
@@ -40,6 +91,7 @@ class MainActivity : Activity() {
             tile.addView(TextView(this).apply { text = label; textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0,dp(8),0,0) })
             if (installed == null) tile.addView(TextView(this).apply { text = "Não instalado"; textSize = 11f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER })
             tile.setOnClickListener {
+                if (!ControlPrefs.parked) { Toast.makeText(this, tr("Confirme que está estacionado","Confirme que está estacionado","Confirm parked first"),Toast.LENGTH_LONG).show(); return@setOnClickListener }
                 val launch = packages.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
                 if (launch == null) {
                     Toast.makeText(this, "Aplicativo não instalado", Toast.LENGTH_LONG).show()
@@ -58,9 +110,10 @@ class MainActivity : Activity() {
         shortcut("YouTube Shorts", "com.google.android.youtube")
         shortcut("Facebook Reels", "com.facebook.katana", "com.facebook.lite")
         shortcut("Kwai", "com.kwai.video", "com.kuaishou.nebula")
-        row!!.addView(Space(this), LinearLayout.LayoutParams(0,dp(140),1f))
-        layout.addView(Button(this).apply { text = "Parar controle"; setOnClickListener { stopService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java)) } })
-        layout.addView(TextView(this).apply { text = "Use somente com o veículo estacionado."; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER; setPadding(0,dp(12),0,0) })
+        ControlPrefs.custom(this).forEach { shortcut(ControlPrefs.label(this,it),it) }
+        if (count % 2 != 0) row!!.addView(Space(this), LinearLayout.LayoutParams(0,dp(140),1f))
+        layout.addView(Button(this).apply { text = ControlPrefs.tr("Parar controle","Detener control","Stop control"); setOnClickListener { ControlPrefs.parked = false; stopService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java)); recreate() } })
+        layout.addView(TextView(this).apply { text = ControlPrefs.tr("Use somente com o veículo estacionado.","Use solo con el vehículo estacionado.","Use only while parked."); setTextColor(Color.LTGRAY); gravity = Gravity.CENTER; setPadding(0,dp(12),0,0) })
         setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(15,23,28)); addView(layout) })
     }
 }

@@ -61,7 +61,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun currentTitle(): String {
         val active = TikAccessibilityService.instance?.activeSocialName()
         val name = if (selected == null || selected!!.name.startsWith(active ?: "\u0000")) active else null
-        return name ?: "Aguardando"
+        return name ?: ControlPrefs.tr("Aguardando","Esperando","Waiting")
     }
     private val titleRefresh = object : Runnable {
         override fun run() {
@@ -75,20 +75,23 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         }
     }
     private data class Social(val name: String, val packages: List<String>)
-    private val socials = listOf(
+    private val defaults = listOf(
         Social("TikTok", listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")),
         Social("Instagram Reels", listOf("com.instagram.android")),
         Social("YouTube Shorts", listOf("com.google.android.youtube")),
         Social("Facebook Reels", listOf("com.facebook.katana", "com.facebook.lite")),
         Social("Kwai", listOf("com.kwai.video", "com.kuaishou.nebula"))
     )
+    private val socials: List<Social> get() = defaults + ControlPrefs.custom(this).filter { p -> defaults.none { p in it.packages } }.map { Social(ControlPrefs.label(this,it),listOf(it)) }
     private var selected: Social? = null
     private fun installed(s: Social) = s.packages.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
     private fun select(i: Int) {
+        if (!ControlPrefs.parked) return
         val s = socials.getOrNull(i) ?: return
         val pkg = installed(s) ?: return
         val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return
         selected = s
+        ControlPrefs.prefs(this).edit().putString("last_package",pkg).apply()
         index = i
         try {
             val accessibility = TikAccessibilityService.instance
@@ -100,6 +103,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private var index = 0
     private var controlMode = true
     private fun navigate(next: Boolean) {
+        if (!ControlPrefs.parked) return
         revealShortcuts()
         if (!controlMode) { index = (index + if (next) 1 else 2) % 3; play(); return }
         val service = TikAccessibilityService.instance
@@ -152,7 +156,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             }
             override fun onPlay() { log("PLAY"); play() }
             override fun onPause() { log("PAUSE"); pause() }
-            override fun onStop() { log("STOP"); pause(); stopSelf() }
+            override fun onStop() { ControlPrefs.parked = false; log("STOP"); pause(); stopSelf() }
             override fun onSkipToNext() { log("PRÓXIMO"); navigate(true) }
             override fun onSkipToPrevious() { log("ANTERIOR"); navigate(false) }
             override fun onSkipToQueueItem(id: Long) { if (shortcutsVisible && id in 1L..socials.size.toLong()) select((id - 1).toInt()) }
@@ -166,12 +170,14 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         sessionToken = session.sessionToken
         publish(false)
         session.isActive = true
+        selected = socials.firstOrNull { ControlPrefs.prefs(this).getString("last_package",null) in it.packages }
         running = true
         titleHandler.post(titleRefresh)
     }
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot {
         connections = (connections + "\n" + clientPackageName).takeLast(3000)
         android.util.Log.i("TikControl", "Browser: $clientPackageName")
+        if (ControlPrefs.parked && ControlPrefs.prefs(this).getBoolean("reconnect",true) && player == null && selected != null) titleHandler.post { if (ControlPrefs.parked && player == null) play() }
         return BrowserRoot("root", null)
     }
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) {
@@ -198,6 +204,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             .setContentIntent(session.controller.sessionActivity).build()
     }
     private fun play() {
+        if (!ControlPrefs.parked) return
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { lastEvent = "Foco de áudio negado"; return }
         try {
             startForeground(7, notification())
@@ -228,7 +235,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { controlMode = true; selected = socials.firstOrNull { it.packages.contains(intent.getStringExtra("selected_package")) }; startForeground(7, notification()); play(); if (player == null) stopForeground(STOP_FOREGROUND_REMOVE) }
+        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { controlMode = true; selected = socials.firstOrNull { it.packages.contains(intent.getStringExtra("selected_package")) }; ControlPrefs.prefs(this).edit().putString("last_package",intent.getStringExtra("selected_package")).apply(); startForeground(7, notification()); play(); if (player == null) stopForeground(STOP_FOREGROUND_REMOVE) }
         if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { pause(); stopSelf() }
         return START_NOT_STICKY
     }
