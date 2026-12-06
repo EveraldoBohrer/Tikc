@@ -68,11 +68,18 @@ class MainActivity : Activity() {
             }
         })
         layout.addView(Button(this).apply {
-            text = tr("Escurecer tela (ajustes do Android)", "Atenuar pantalla (ajustes de Android)", "Dim screen (Android settings)")
+            text = tr("Escurecimento extra", "Atenuación extra", "Extra dim")
             setOnClickListener {
                 android.app.AlertDialog.Builder(this@MainActivity).setTitle(text)
-                    .setMessage(tr("Com o veículo estacionado, reduza o brilho e use Escurecimento extra se disponível. A tela permanece ligada; bloquear pode interromper o vídeo e os gestos.", "Con el vehículo estacionado, reduzca el brillo y use Atenuación extra si está disponible. Bloquear puede interrumpir el vídeo y los gestos.", "While parked, lower brightness and use Extra dim if available. Locking the screen may stop video and gestures."))
-                    .setPositiveButton("OK") { _, _ -> startActivity(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }.setNegativeButton(android.R.string.cancel,null).show()
+                    .setMessage(tr("Com o veículo estacionado, ative Escurecimento extra e ajuste a intensidade. Se a opção não aparecer, procure em Acessibilidade ou nos ajustes rápidos. A tela permanece ligada. Desative o recurso nos ajustes do Android quando terminar.", "Con el vehículo estacionado, active Atenuación extra y ajuste la intensidad. Si no aparece, busque en Accesibilidad o ajustes rápidos. Desactívela al terminar.", "While parked, enable Extra dim and adjust its intensity. If unavailable, look in Accessibility or Quick Settings. Turn it off when finished."))
+                    .setPositiveButton("OK") { _, _ ->
+                        val direct = Intent("android.settings.REDUCE_BRIGHT_COLORS_SETTINGS")
+                        try { startActivity(direct) } catch (_: android.content.ActivityNotFoundException) {
+                            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        } catch (_: SecurityException) {
+                            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                    }.setNegativeButton(android.R.string.cancel,null).show()
             }
         })
         var row: LinearLayout? = null
