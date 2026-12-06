@@ -27,6 +27,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     private lateinit var session: MediaSessionCompat
     private var armed = false
+    private val autoDim by lazy { AutoDim(this) }
     private val titleHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var shortcutsVisible = false
     private val hideShortcuts = Runnable {
@@ -189,11 +190,13 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun play() {
         if (!ControlPrefs.parked) return
         armed = true
+        autoDim.start()
         session.isActive = true
         publish(true)
     }
     private fun pause() {
         armed = false
+        autoDim.stop()
         publish(false)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

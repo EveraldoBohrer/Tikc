@@ -10,7 +10,7 @@ class TikAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() { super.onServiceConnected(); instance = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
-    override fun onDestroy() { instance = null; super.onDestroy() }
+    override fun onDestroy() { AutoDim(this).restore(); instance = null; super.onDestroy() }
 
     fun activeSocialName(): String? = when (rootInActiveWindow?.packageName?.toString()) {
         "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> "TikTok"

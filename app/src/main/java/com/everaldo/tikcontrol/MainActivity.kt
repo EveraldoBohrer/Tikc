@@ -82,6 +82,19 @@ class MainActivity : Activity() {
                     }.setNegativeButton(android.R.string.cancel,null).show()
             }
         })
+        AutoDim(this).restore()
+        layout.addView(Switch(this).apply {
+            text = tr("Brilho automático com recuperação por movimento","Brillo automático con recuperación por movimiento","Automatic brightness with motion recovery")
+            setTextColor(Color.WHITE); isChecked = prefs.getBoolean("auto_dim",false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("auto_dim",checked).apply()
+                if (checked && !android.provider.Settings.System.canWrite(this@MainActivity)) {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,android.net.Uri.parse("package:"+packageName)))
+                }
+                if (!checked) AutoDim(this@MainActivity).restore()
+            }
+        })
+        slider(tr("Sensibilidade de movimento","Sensibilidad de movimiento","Motion sensitivity"),"motion_sensitivity",1,10,5)
         var row: LinearLayout? = null
         var count = 0
         fun shortcut(label: String, vararg packages: String) {
