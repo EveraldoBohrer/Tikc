@@ -125,14 +125,23 @@ class MainActivity : Activity() {
         settingsOpen = false
         val layout = base()
         fun tr(pt: String, es: String, en: String) = ControlPrefs.tr(pt,es,en)
-        layout.addView(TextView(this).apply {
+        val brand = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0,dp(8),0,dp(12))
+        }
+        brand.addView(ImageView(this).apply {
+            setImageResource(R.drawable.scroll_auto_icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Scroll Auto"
+        }, LinearLayout.LayoutParams(dp(52),dp(52)).apply { marginEnd = dp(12) })
+        brand.addView(TextView(this).apply {
             text = "Scroll Auto"
             textSize = 26f
             setTextColor(Color.rgb(113,235,65))
             setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(0,dp(8),0,dp(12))
         })
+        layout.addView(brand)
         val header = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0,dp(4),0,dp(12)) }
         header.addView(ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_preferences)
