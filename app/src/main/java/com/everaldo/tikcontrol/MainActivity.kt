@@ -67,6 +67,14 @@ class MainActivity : Activity() {
                     .setPositiveButton("OK") { _, _ -> prefs.edit().putStringSet("custom",chosen).apply(); recreate() }.setNegativeButton(android.R.string.cancel,null).show()
             }
         })
+        layout.addView(Button(this).apply {
+            text = tr("Escurecer tela (ajustes do Android)", "Atenuar pantalla (ajustes de Android)", "Dim screen (Android settings)")
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity).setTitle(text)
+                    .setMessage(tr("Com o veículo estacionado, reduza o brilho e use Escurecimento extra se disponível. A tela permanece ligada; bloquear pode interromper o vídeo e os gestos.", "Con el vehículo estacionado, reduzca el brillo y use Atenuación extra si está disponible. Bloquear puede interrumpir el vídeo y los gestos.", "While parked, lower brightness and use Extra dim if available. Locking the screen may stop video and gestures."))
+                    .setPositiveButton("OK") { _, _ -> startActivity(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }.setNegativeButton(android.R.string.cancel,null).show()
+            }
+        })
         var row: LinearLayout? = null
         var count = 0
         fun shortcut(label: String, vararg packages: String) {
@@ -99,7 +107,7 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "Ative o serviço Scroll Auto na acessibilidade e volte", Toast.LENGTH_LONG).show()
                     startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } else {
-                    startForegroundService(Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL").putExtra("selected_package", launch.component?.packageName))
+                    startService(Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL").putExtra("selected_package", launch.component?.packageName))
                     startActivity(launch)
                 }
             }
