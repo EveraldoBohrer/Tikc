@@ -2,6 +2,10 @@ package com.everaldo.tikcontrol
 
 import android.app.*
 import android.content.*
+import android.media.*
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import android.os.Bundle
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaDescriptionCompat
@@ -27,6 +31,9 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     private lateinit var session: MediaSessionCompat
     private var armed = false
+    private lateinit var audio: AudioManager
+    private lateinit var focus: AudioFocusRequest
+    private var player: MediaPlayer? = null
     private val autoDim by lazy { AutoDim(this) }
     private val titleHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var shortcutsVisible = false
@@ -122,6 +129,10 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     override fun onCreate() {
         super.onCreate()
+        audio = getSystemService(AudioManager::class.java)
+        focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setOnAudioFocusChangeListener { if (it < 0) pause() }.build()
         session = MediaSessionCompat(this, "TikControl")
         session.setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         session.setCallback(object : MediaSessionCompat.Callback() {
@@ -185,22 +196,54 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun publish(playing: Boolean) {
         updateMetadata()
         session.setPlaybackState(PlaybackStateCompat.Builder().setActions(actions).setActiveQueueItemId(0L)
-            .setState(if (playing) PlaybackStateCompat.STATE_PAUSED else PlaybackStateCompat.STATE_STOPPED,0,0f).build())
+            .setState(if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,0,if (playing) 1f else 0f).build())
+    }
+    private fun notification(): Notification {
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("diagnostic","Scroll Auto",NotificationManager.IMPORTANCE_LOW))
+        return Notification.Builder(this,"diagnostic").setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("Scroll Auto").setContentText("Conversor de gestos ativo")
+            .setContentIntent(session.controller.sessionActivity).build()
     }
     private fun play() {
-        if (!ControlPrefs.parked) return
-        armed = true
-        autoDim.start()
-        session.isActive = true
-        publish(true)
+        if (!ControlPrefs.parked) { pause(); return }
+        if (armed && player?.isPlaying == true) return
+        try {
+            startForeground(7, notification())
+            if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                pause(); lastEvent = "Foco de áudio negado"; return
+            }
+            player?.release()
+            player = null
+            val file = File(filesDir,"scroll_silence.wav")
+            if (!file.exists()) {
+                val rate = 16000; val samples = rate*8
+                val b = ByteBuffer.allocate(44+samples*2).order(ByteOrder.LITTLE_ENDIAN)
+                b.put("RIFF".toByteArray()).putInt(36+samples*2).put("WAVEfmt ".toByteArray())
+                b.putInt(16).putShort(1.toShort()).putShort(1.toShort()).putInt(rate).putInt(rate*2)
+                b.putShort(2.toShort()).putShort(16.toShort()).put("data".toByteArray()).putInt(samples*2)
+                file.writeBytes(b.array())
+            }
+            player = MediaPlayer().apply {
+                setVolume(0f,0f)
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+                setDataSource(file.absolutePath); isLooping = true; prepare(); start()
+            }
+            armed = true
+            autoDim.start()
+            session.isActive = true
+            publish(true)
+        } catch (e: Exception) { pause(); lastEvent = "Erro: ${e.message}" }
     }
     private fun pause() {
         armed = false
         autoDim.stop()
+        player?.release(); player = null
+        audio.abandonAudioFocusRequest(focus)
         publish(false)
+        stopForeground(STOP_FOREGROUND_REMOVE)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { controlMode = true; selected = socials.firstOrNull { it.packages.contains(intent.getStringExtra("selected_package")) }; ControlPrefs.prefs(this).edit().putString("last_package",intent.getStringExtra("selected_package")).apply(); play() }
+        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { startForeground(7, notification()); controlMode = true; selected = socials.firstOrNull { it.packages.contains(intent.getStringExtra("selected_package")) }; ControlPrefs.prefs(this).edit().putString("last_package",intent.getStringExtra("selected_package")).apply(); play() }
         if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { pause(); stopSelf() }
         return START_NOT_STICKY
     }

@@ -187,7 +187,7 @@ class MainActivity : Activity() {
                     startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } else {
                     fun openSelected() {
-                        startService(Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL").putExtra("selected_package", launch.component?.packageName))
+                        startForegroundService(Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL").putExtra("selected_package", launch.component?.packageName))
                         startActivity(launch)
                     }
                     if (ControlPrefs.parked) openSelected() else android.app.AlertDialog.Builder(this)
