@@ -6,6 +6,7 @@ import android.media.*
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.sin
 import android.os.Bundle
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaDescriptionCompat
@@ -31,6 +32,8 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     private lateinit var session: MediaSessionCompat
     private var armed = false
+    private var resumeOnFocus = false
+    private var focusSuspended = false
     private lateinit var audio: AudioManager
     private lateinit var focus: AudioFocusRequest
     private var player: MediaPlayer? = null
@@ -104,7 +107,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private var index = 0
     private var controlMode = true
     private fun navigate(next: Boolean) {
-        if (!ControlPrefs.parked || !armed) return
+        if (!ControlPrefs.parked || !armed || focusSuspended) return
         revealShortcuts()
         if (!controlMode) { index = (index + if (next) 1 else 2) % 3; play(); return }
         val service = TikAccessibilityService.instance
@@ -132,7 +135,29 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         audio = getSystemService(AudioManager::class.java)
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setOnAudioFocusChangeListener { if (it < 0) pause() }.build()
+            .setOnAudioFocusChangeListener { change ->
+                when (change) {
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                        if (armed) {
+                            resumeOnFocus = ControlPrefs.prefs(this).getBoolean("reconnect",true)
+                            focusSuspended = true
+                            player?.pause()
+                            autoDim.stop()
+                            publish(false)
+                            record("Foco temporariamente perdido","Android")
+                        }
+                    }
+                    AudioManager.AUDIOFOCUS_GAIN -> {
+                        if (resumeOnFocus && focusSuspended && ControlPrefs.parked) {
+                            resumeOnFocus = false
+                            focusSuspended = false
+                            try { player?.start(); autoDim.start(); publish(player?.isPlaying == true) }
+                            catch (e: Exception) { pause(); lastEvent = "Erro ao retomar: ${e.message}" }
+                        }
+                    }
+                    AudioManager.AUDIOFOCUS_LOSS -> { pause(); record("Foco de áudio perdido","Android") }
+                }
+            }.build()
         session = MediaSessionCompat(this, "TikControl")
         session.setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         session.setCallback(object : MediaSessionCompat.Callback() {
@@ -191,7 +216,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART,brandArt)
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE,lastTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE,lastTitle)
-            .build())
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION,8000).build())
     }
     private fun publish(playing: Boolean) {
         updateMetadata()
@@ -207,6 +232,8 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun play() {
         if (!ControlPrefs.parked) { pause(); return }
         if (armed && player?.isPlaying == true) return
+        resumeOnFocus = false
+        focusSuspended = false
         try {
             startForeground(7, notification())
             if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -214,17 +241,18 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             }
             player?.release()
             player = null
-            val file = File(filesDir,"scroll_silence.wav")
+            val file = File(filesDir,"scroll_loop_v25.wav")
             if (!file.exists()) {
                 val rate = 16000; val samples = rate*8
                 val b = ByteBuffer.allocate(44+samples*2).order(ByteOrder.LITTLE_ENDIAN)
                 b.put("RIFF".toByteArray()).putInt(36+samples*2).put("WAVEfmt ".toByteArray())
                 b.putInt(16).putShort(1.toShort()).putShort(1.toShort()).putInt(rate).putInt(rate*2)
                 b.putShort(2.toShort()).putShort(16.toShort()).put("data".toByteArray()).putInt(samples*2)
+                for (i in 0 until samples) b.putShort((if(i%(rate*2)<rate/5) sin(2*Math.PI*440*i/rate)*900 else 0.0).toInt().toShort())
                 file.writeBytes(b.array())
             }
             player = MediaPlayer().apply {
-                setVolume(0f,0f)
+                setVolume(0f, 0f)
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
                 setDataSource(file.absolutePath); isLooping = true; prepare(); start()
             }
@@ -236,6 +264,8 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     private fun pause() {
         armed = false
+        resumeOnFocus = false
+        focusSuspended = false
         autoDim.stop()
         player?.release(); player = null
         audio.abandonAudioFocusRequest(focus)
