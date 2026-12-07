@@ -3,6 +3,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <queries>
+        <package android:name="com.google.android.projection.gearhead"/>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
         <package android:name="com.zhiliaoapp.musically"/>
         <package android:name="com.ss.android.ugc.trill"/>
@@ -13,7 +14,7 @@
         <package android:name="com.kwai.video"/>
         <package android:name="com.kuaishou.nebula"/>
     </queries>
-    <application android:icon="@drawable/scroll_auto_icon" android:roundIcon="@drawable/scroll_auto_icon" android:label="Scroll Auto" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:icon="@drawable/scroll_auto_icon" android:roundIcon="@drawable/scroll_auto_icon" android:label="${appLabel}" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
@@ -22,7 +23,7 @@
             <intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter>
         </service>
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
-        <service android:name=".TikAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="false" android:label="Scroll Auto gestos">
+        <service android:name=".TikAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="false" android:label="${appLabel}">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service_config"/>
         </service>

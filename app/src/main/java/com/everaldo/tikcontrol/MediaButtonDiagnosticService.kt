@@ -32,6 +32,13 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     private lateinit var session: MediaSessionCompat
     private var armed = false
+    private val demoGate by lazy { DemoGate(this) }
+    private val demoTick = object : Runnable {
+        override fun run() {
+            if (BuildConfig.DEMO && armed && !demoGate.allowed()) { pause(); record("Demonstração encerrada","Scroll Auto") }
+            titleHandler.postDelayed(this,500)
+        }
+    }
     private var resumeOnFocus = false
     private var focusSuspended = false
     private lateinit var audio: AudioManager
@@ -65,6 +72,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun currentTitle(): String {
         val active = TikAccessibilityService.instance?.activeSocialName()
         val name = if (selected == null || selected!!.name.startsWith(active ?: "\u0000")) active else null
+        if (BuildConfig.DEMO && !demoGate.allowed()) return ControlPrefs.tr("Demo encerrada","Demo finalizada","Demo ended")
         return name ?: ControlPrefs.tr("Aguardando","Esperando","Waiting")
     }
     private val titleRefresh = object : Runnable {
@@ -107,7 +115,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private var index = 0
     private var controlMode = true
     private fun navigate(next: Boolean) {
-        if (!ControlPrefs.parked || !armed || focusSuspended) return
+        if (!ControlPrefs.parked || !armed || focusSuspended || !demoGate.allowed()) return
         revealShortcuts()
         if (!controlMode) { index = (index + if (next) 1 else 2) % 3; play(); return }
         val service = TikAccessibilityService.instance
@@ -132,6 +140,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.DEMO) { demoGate.observe(); titleHandler.post(demoTick) }
         audio = getSystemService(AudioManager::class.java)
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -148,7 +157,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
                         }
                     }
                     AudioManager.AUDIOFOCUS_GAIN -> {
-                        if (resumeOnFocus && focusSuspended && ControlPrefs.parked) {
+                        if (resumeOnFocus && focusSuspended && ControlPrefs.parked && demoGate.allowed()) {
                             resumeOnFocus = false
                             focusSuspended = false
                             try { player?.start(); autoDim.start(); publish(player?.isPlaying == true) }
@@ -231,6 +240,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     private fun play() {
         if (!ControlPrefs.parked) { pause(); return }
+        if (!demoGate.begin()) { pause(); lastEvent = "Demo: aguarde nova conexão Android Auto"; return }
         if (armed && player?.isPlaying == true) return
         resumeOnFocus = false
         focusSuspended = false
@@ -277,5 +287,5 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { pause(); stopSelf() }
         return START_NOT_STICKY
     }
-    override fun onDestroy() { titleHandler.removeCallbacks(hideShortcuts); titleHandler.removeCallbacks(titleRefresh); pause(); session.release(); running = false; super.onDestroy() }
+    override fun onDestroy() { titleHandler.removeCallbacks(demoTick); if (BuildConfig.DEMO) demoGate.close(); titleHandler.removeCallbacks(hideShortcuts); titleHandler.removeCallbacks(titleRefresh); pause(); session.release(); running = false; super.onDestroy() }
 }

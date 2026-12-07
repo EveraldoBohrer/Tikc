@@ -135,13 +135,14 @@ class MainActivity : Activity() {
             contentDescription = "Scroll Auto"
         }, LinearLayout.LayoutParams(dp(52),dp(52)).apply { marginEnd = dp(12) })
         brand.addView(TextView(this).apply {
-            text = "Scroll Auto"
+            text = if (BuildConfig.DEMO) "Scroll Auto Demo" else "Scroll Auto"
             textSize = 26f
             setTextColor(Color.rgb(113,235,65))
             setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
         })
         layout.addView(brand)
+        if (BuildConfig.DEMO) layout.addView(TextView(this).apply { text = tr("Demonstração: 5 minutos por conexão","Demo: 5 minutos por conexión","Demo: 5 minutes per connection"); setTextColor(Color.LTGRAY); gravity = Gravity.CENTER })
         val header = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0,dp(4),0,dp(12)) }
         header.addView(ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_preferences)
