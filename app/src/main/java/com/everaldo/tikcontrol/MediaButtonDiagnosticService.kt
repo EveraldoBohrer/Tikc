@@ -31,6 +31,8 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         @Synchronized fun summary() = counts.entries.joinToString("\n") { "${it.key}: ${it.value}" }
     }
     private lateinit var session: MediaSessionCompat
+    private lateinit var audio: AudioManager
+    private lateinit var focus: AudioFocusRequest
     private var armed = false
     private var manuallyPaused = false
     private val demoGate by lazy { DemoGate(this) }
@@ -115,12 +117,26 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private var index = 0
     private var controlMode = true
     private fun navigate(next: Boolean) {
-        if (!ControlPrefs.parked || !armed || focusSuspended || !demoGate.allowed()) return
-        revealShortcuts()
-        if (!controlMode) { index = (index + if (next) 1 else 2) % 3; play(); return }
-        val service = TikAccessibilityService.instance
-        if (selected != null && service?.activeSocialName()?.let { selected!!.name.startsWith(it) } != true) return
-        if (service == null) TikAccessibilityService.gestureStatus = "Ative a acessibilidade" else service.swipe(next)
+        // Both hardware and screen commands run on the same main-thread path.
+        titleHandler.post {
+            val service = TikAccessibilityService.instance
+            val reason = when {
+                !ControlPrefs.parked -> "Modo estacionado não autorizado"
+                !demoGate.allowed() -> "Demo encerrada"
+                !armed -> "Sessão pausada"
+                focusSuspended -> "Foco de áudio suspenso"
+                service == null -> "Acessibilidade indisponível"
+                selected != null && service.activeSocialName()?.let { selected!!.name.startsWith(it) } != true -> "Aplicativo selecionado fora do primeiro plano"
+                else -> null
+            }
+            if (reason != null) {
+                TikAccessibilityService.gestureStatus = "Comando descartado: $reason"
+                android.util.Log.i("TikControl", TikAccessibilityService.gestureStatus)
+            } else {
+                revealShortcuts()
+                service?.swipe(next)
+            }
+        }
     }
     private val actions = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
         PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or
@@ -141,6 +157,32 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.DEMO) { demoGate.observe(); titleHandler.post(demoTick) }
+        audio = getSystemService(AudioManager::class.java)
+        focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setOnAudioFocusChangeListener { change ->
+                when (change) {
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                        if (armed) {
+                            resumeOnFocus = ControlPrefs.prefs(this).getBoolean("reconnect",true)
+                            focusSuspended = true
+                            player?.pause()
+                            autoDim.stop()
+                            publish(false)
+                            record("Foco temporariamente perdido","Android")
+                        }
+                    }
+                    AudioManager.AUDIOFOCUS_GAIN -> {
+                        if (resumeOnFocus && focusSuspended && !manuallyPaused && ControlPrefs.parked && demoGate.allowed()) {
+                            resumeOnFocus = false
+                            focusSuspended = false
+                            try { player?.start(); autoDim.start(); publish(player?.isPlaying == true) }
+                            catch (e: Exception) { pause(); lastEvent = "Erro ao retomar: ${e.message}" }
+                        }
+                    }
+                    AudioManager.AUDIOFOCUS_LOSS -> { pause(); record("Foco de áudio perdido","Android") }
+                }
+            }.build()
         session = MediaSessionCompat(this, "TikControl")
         session.setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         session.setCallback(object : MediaSessionCompat.Callback() {
@@ -220,6 +262,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         focusSuspended = false
         try {
             startForeground(7, notification())
+            if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { pause(); lastEvent = "Foco de áudio negado"; return }
             player?.release()
             player = null
             val file = File(filesDir,"scroll_loop_v25.wav")
@@ -249,6 +292,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         focusSuspended = false
         autoDim.stop()
         player?.release(); player = null
+        audio.abandonAudioFocusRequest(focus)
         publish(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
     }

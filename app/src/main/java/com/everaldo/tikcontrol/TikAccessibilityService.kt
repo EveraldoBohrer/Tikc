@@ -6,7 +6,7 @@ import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 
 class TikAccessibilityService : AccessibilityService() {
-    companion object { @Volatile var instance: TikAccessibilityService? = null; private set; @Volatile var gestureStatus = "Aguardando comando" }
+    companion object { @Volatile var instance: TikAccessibilityService? = null; private set; @Volatile var gestureStatus = "Aguardando comando"; @Volatile var completedGestures = 0; @Volatile var cancelledGestures = 0 }
     override fun onServiceConnected() { super.onServiceConnected(); instance = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
@@ -35,8 +35,8 @@ class TikAccessibilityService : AccessibilityService() {
         val end = dm.heightPixels * (if (forward) 0.5f-distance else 0.5f+distance)
         val path = Path().apply { moveTo(x, start); lineTo(x, end) }
         val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, prefs.getInt("duration",350).coerceIn(150,800).toLong())).build(), object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) { gestureStatus = if (next) "Avanço executado" else "Retorno executado" }
-            override fun onCancelled(gestureDescription: GestureDescription?) { gestureStatus = "Gesto cancelado" }
+            override fun onCompleted(gestureDescription: GestureDescription?) { completedGestures++; gestureStatus = (if (next) "Avanço executado" else "Retorno executado") + " | Total: $completedGestures" }
+            override fun onCancelled(gestureDescription: GestureDescription?) { cancelledGestures++; gestureStatus = "Gesto cancelado | Total cancelados: $cancelledGestures" }
         }, null)
         if (!accepted) gestureStatus = "Gesto recusado"
     }
