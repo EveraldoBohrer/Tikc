@@ -18,6 +18,8 @@ import androidx.media.MediaBrowserServiceCompat
 class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     companion object {
         @Volatile var running = false
+        @Volatile var recoveries = 0
+        @Volatile var lastInterruption = "Nenhuma"
         @Volatile var eventCount = 0
         @Volatile var lastEvent = "Nenhum comando"
         @Volatile var connections = ""
@@ -75,6 +77,38 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         val name = if (selected == null || selected!!.name.startsWith(active ?: "\u0000")) active else null
         if (BuildConfig.DEMO && !demoGate.allowed()) return ControlPrefs.tr("Demo encerrada","Demo finalizada","Demo ended")
         return name ?: ControlPrefs.tr("Aguardando","Esperando","Waiting")
+    }
+    private var lastDetectedPackage: String? = null
+    private var lastRecoveryAttempt = 0L
+    private val supervisor = object : Runnable {
+        override fun run() {
+            try {
+                val prefs = ControlPrefs.prefs(this@MediaButtonDiagnosticService)
+                if (ControlPrefs.parked && !manuallyPaused && demoGate.allowed()) {
+                    val pkg = TikAccessibilityService.instance?.rootInActiveWindow?.packageName?.toString()
+                    if (prefs.getBoolean("auto_detect",true) && pkg != lastDetectedPackage) {
+                        lastDetectedPackage = pkg
+                        val target = socials.firstOrNull { pkg in it.packages }
+                        if (target != null && pkg != null) {
+                            selected = target
+                            prefs.edit().putString("last_package",pkg).apply()
+                            if (!armed && !focusSuspended) play()
+                        }
+                    }
+                    if (prefs.getBoolean("reconnect",true) && armed && !focusSuspended &&
+                        player?.isPlaying != true && android.os.SystemClock.elapsedRealtime()-lastRecoveryAttempt >= 30000L) {
+                        lastRecoveryAttempt = android.os.SystemClock.elapsedRealtime()
+                        noteInterruption("Reprodução interrompida")
+                        play()
+                        if (armed && player?.isPlaying == true) recoveries++
+                    }
+                }
+            } catch (e: Exception) { noteInterruption("Supervisor: ${e.message}") }
+            finally { titleHandler.postDelayed(this,5000L) }
+        }
+    }
+    private fun noteInterruption(reason: String) {
+        lastInterruption = java.text.DateFormat.getDateTimeInstance().format(java.util.Date()) + " — " + reason
     }
     private val titleRefresh = object : Runnable {
         override fun run() {
@@ -169,7 +203,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
                             player?.pause()
                             autoDim.stop()
                             publish(false)
-                            record("Foco temporariamente perdido","Android")
+                            noteInterruption("Foco temporariamente perdido"); record("Foco temporariamente perdido","Android")
                         }
                     }
                     AudioManager.AUDIOFOCUS_GAIN -> {
@@ -180,7 +214,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
                             catch (e: Exception) { pause(); lastEvent = "Erro ao retomar: ${e.message}" }
                         }
                     }
-                    AudioManager.AUDIOFOCUS_LOSS -> { pause(); record("Foco de áudio perdido","Android") }
+                    AudioManager.AUDIOFOCUS_LOSS -> { noteInterruption("Foco de áudio perdido"); pause(); record("Foco de áudio perdido","Android") }
                 }
             }.build()
         session = MediaSessionCompat(this, "TikControl")
@@ -206,8 +240,8 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
                 return super.onMediaButtonEvent(mediaButtonEvent)
             }
             override fun onPlay() { manuallyPaused = false; log("PLAY"); play() }
-            override fun onPause() { manuallyPaused = true; log("PAUSE"); pause() }
-            override fun onStop() { manuallyPaused = true; ControlPrefs.parked = false; log("STOP"); pause(); stopSelf() }
+            override fun onPause() { noteInterruption("Pausa solicitada pelo controlador"); manuallyPaused = true; log("PAUSE"); pause() }
+            override fun onStop() { noteInterruption("Encerramento solicitado pelo controlador"); manuallyPaused = true; ControlPrefs.parked = false; log("STOP"); pause(); stopSelf() }
             override fun onSkipToNext() { log("PRÓXIMO"); navigate(true) }
             override fun onSkipToPrevious() { log("ANTERIOR"); navigate(false) }
             override fun onSkipToQueueItem(id: Long) { if (shortcutsVisible && id in 1L..socials.size.toLong()) select((id - 1).toInt()) }
@@ -224,6 +258,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         selected = socials.firstOrNull { ControlPrefs.prefs(this).getString("last_package",null) in it.packages }
         running = true
         titleHandler.post(titleRefresh)
+        titleHandler.post(supervisor)
     }
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot {
         connections = (connections + "\n" + clientPackageName).takeLast(3000)
@@ -301,5 +336,5 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { pause(); stopSelf() }
         return START_NOT_STICKY
     }
-    override fun onDestroy() { titleHandler.removeCallbacks(demoTick); if (BuildConfig.DEMO) demoGate.close(); titleHandler.removeCallbacks(hideShortcuts); titleHandler.removeCallbacks(titleRefresh); pause(); session.release(); running = false; super.onDestroy() }
+    override fun onDestroy() { titleHandler.removeCallbacks(supervisor); titleHandler.removeCallbacks(demoTick); if (BuildConfig.DEMO) demoGate.close(); titleHandler.removeCallbacks(hideShortcuts); titleHandler.removeCallbacks(titleRefresh); pause(); session.release(); running = false; super.onDestroy() }
 }

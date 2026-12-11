@@ -46,6 +46,11 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> ControlPrefs.parked = checked }
         })
         layout.addView(Switch(this).apply {
+            text = tr("Detecção automática de aplicativos","Detección automática de aplicaciones","Automatic app detection")
+            setTextColor(Color.WHITE); isChecked = prefs.getBoolean("auto_detect",true)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_detect",checked).apply() }
+        })
+        layout.addView(Switch(this).apply {
             text = tr("Reconexão da sessão", "Reconexión de sesión", "Session reconnection")
             setTextColor(Color.WHITE); isChecked = prefs.getBoolean("reconnect",true)
             setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reconnect",checked).apply() }
@@ -74,7 +79,7 @@ class MainActivity : Activity() {
             text = tr("Autodiagnóstico","Autodiagnóstico","Diagnostics")
             setOnClickListener {
                 android.app.AlertDialog.Builder(this@MainActivity).setTitle(text)
-                    .setMessage("Accessibility: ${TikAccessibilityService.instance != null}\nSession: ${MediaButtonDiagnosticService.running}\nParked confirmation: ${ControlPrefs.parked}\nEvents: ${MediaButtonDiagnosticService.eventCount}\n${MediaButtonDiagnosticService.lastEvent}\n${TikAccessibilityService.gestureStatus}\n${MediaButtonDiagnosticService.connections}")
+                    .setMessage("Accessibility: ${TikAccessibilityService.instance != null}\nSession: ${MediaButtonDiagnosticService.running}\nParked confirmation: ${ControlPrefs.parked}\nEvents: ${MediaButtonDiagnosticService.eventCount}\n${MediaButtonDiagnosticService.lastEvent}\n${TikAccessibilityService.gestureStatus}\nRecuperações: ${MediaButtonDiagnosticService.recoveries}\nÚltima interrupção: ${MediaButtonDiagnosticService.lastInterruption}\n${MediaButtonDiagnosticService.connections}")
                     .setPositiveButton("OK",null).show()
             }
         })
