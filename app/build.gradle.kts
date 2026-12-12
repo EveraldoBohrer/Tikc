@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "com.everaldo.tikcontrol"
     compileSdk = 35
-    defaultConfig { applicationId = "com.everaldo.tikcontrol"; minSdk = 29; targetSdk = 35; versionCode = 30; versionName = "0.30" }
+    defaultConfig { applicationId = "com.everaldo.tikcontrol"; minSdk = 29; targetSdk = 35; versionCode = 31; versionName = "0.31" }
     flavorDimensions += "edition"
     productFlavors {
         create("full") { dimension = "edition"; manifestPlaceholders["appLabel"] = "Scroll Auto"; buildConfigField("boolean","DEMO","false") }

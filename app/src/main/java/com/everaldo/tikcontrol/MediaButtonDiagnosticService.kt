@@ -46,6 +46,24 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     private var resumeOnFocus = false
     private var focusSuspended = false
+    private var controlOnly = false
+    private fun compatibleForeground(): Boolean {
+        val pkg = TikAccessibilityService.instance?.rootInActiveWindow?.packageName?.toString() ?: return false
+        return socials.any { pkg in it.packages } && audio.mode == AudioManager.MODE_NORMAL
+    }
+    private fun yieldAudioKeepControl() {
+        player?.release(); player = null
+        audio.abandonAudioFocusRequest(focus)
+        resumeOnFocus = false
+        focusSuspended = false
+        controlOnly = true
+        autoDim.stop()
+        session.isActive = true
+        publish(false)
+        // Keep the controller registered without claiming audio is playing.
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        record("Controle disponível sem foco de áudio","Scroll Auto")
+    }
     private var player: MediaPlayer? = null
     private val autoDim by lazy { AutoDim(this) }
     private val titleHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -92,10 +110,18 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
                         if (target != null && pkg != null) {
                             selected = target
                             prefs.edit().putString("last_package",pkg).apply()
-                            if (!armed && !focusSuspended) play()
+                            if (!armed && !focusSuspended && !controlOnly) {
+                                // A foreground app change must not steal audio focus.
+                                if (demoGate.begin()) {
+                                    armed = true
+                                    controlOnly = true
+                                    session.isActive = true
+                                    publish(false)
+                                }
+                            }
                         }
                     }
-                    if (prefs.getBoolean("reconnect",true) && armed && !focusSuspended &&
+                    if (prefs.getBoolean("reconnect",true) && armed && !focusSuspended && !controlOnly &&
                         player?.isPlaying != true && android.os.SystemClock.elapsedRealtime()-lastRecoveryAttempt >= 30000L) {
                         lastRecoveryAttempt = android.os.SystemClock.elapsedRealtime()
                         noteInterruption("Reprodução interrompida")
@@ -159,6 +185,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
                 !demoGate.allowed() -> "Demo encerrada"
                 !armed -> "Sessão pausada"
                 focusSuspended -> "Foco de áudio suspenso"
+                controlOnly && !compatibleForeground() -> "Controle sem foco indisponível neste aplicativo"
                 service == null -> "Acessibilidade indisponível"
                 selected != null && service.activeSocialName()?.let { selected!!.name.startsWith(it) } != true -> "Aplicativo selecionado fora do primeiro plano"
                 else -> null
@@ -214,7 +241,12 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
                             catch (e: Exception) { pause(); lastEvent = "Erro ao retomar: ${e.message}" }
                         }
                     }
-                    AudioManager.AUDIOFOCUS_LOSS -> { noteInterruption("Foco de áudio perdido"); pause(); record("Foco de áudio perdido","Android") }
+                    AudioManager.AUDIOFOCUS_LOSS -> {
+                        noteInterruption("Foco de áudio perdido")
+                        if (armed && !manuallyPaused && ControlPrefs.parked && demoGate.allowed() && compatibleForeground()) {
+                            yieldAudioKeepControl()
+                        } else { pause(); record("Foco de áudio perdido","Android") }
+                    }
                 }
             }.build()
         session = MediaSessionCompat(this, "TikControl")
@@ -293,6 +325,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         if (!ControlPrefs.parked || manuallyPaused) { pause(); return }
         if (!demoGate.begin()) { pause(); lastEvent = "Demo: aguarde nova conexão Android Auto"; return }
         if (armed && player?.isPlaying == true) return
+        controlOnly = false
         resumeOnFocus = false
         focusSuspended = false
         try {
@@ -323,6 +356,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     private fun pause() {
         armed = false
+        controlOnly = false
         resumeOnFocus = false
         focusSuspended = false
         autoDim.stop()
