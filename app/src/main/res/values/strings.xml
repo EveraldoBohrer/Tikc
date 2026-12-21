@@ -1,1 +1,1 @@
-<resources><string name="accessibility_description">Permite testar gestos manuais de avançar e voltar vídeos quando o TikTok estiver aberto. Não garante comandos do volante.</string></resources>
+<resources><string name="accessibility_description">Captura local de teclas próximo/anterior e identificação do aplicativo em primeiro plano para gestos autorizados pelo usuário. Use somente com o veículo estacionado.</string></resources>
