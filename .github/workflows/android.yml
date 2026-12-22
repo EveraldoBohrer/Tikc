@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main]
+    branches: [validation-034]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,11 +26,11 @@ jobs:
       - run: gradle :app:assembleFullDebug :app:assembleDemoDebug :app:lintFullDebug :app:lintDemoDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: Scroll-Auto-Full
+          name: Scroll-Auto-Full-0.34-validation
           path: app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Scroll-Auto-Demo
+          name: Scroll-Auto-Demo-0.34-validation
           path: app/build/outputs/apk/demo/debug/*.apk
           if-no-files-found: error

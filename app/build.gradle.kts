@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "com.everaldo.tikcontrol"
     compileSdk = 35
-    defaultConfig { applicationId = "com.everaldo.tikcontrol"; minSdk = 29; targetSdk = 35; versionCode = 29; versionName = "0.29" }
+    defaultConfig { applicationId = "com.everaldo.tikcontrol"; minSdk = 29; targetSdk = 35; versionCode = 34; versionName = "0.34" }
     flavorDimensions += "edition"
     productFlavors {
         create("full") { dimension = "edition"; manifestPlaceholders["appLabel"] = "Scroll Auto"; buildConfigField("boolean","DEMO","false") }
@@ -20,3 +20,6 @@ dependencies {
 // Rebuild Scroll Auto 0.15
 
 // Retry build 0.27
+
+// This branch is for local validation only; no release APK/AAB can be built.
+androidComponents { beforeVariants(selector().withBuildType("release")) { variant -> variant.enable = false } }

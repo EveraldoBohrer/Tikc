@@ -15,6 +15,23 @@ class MainActivity : Activity() {
         AutoDim(this).restore()
         showHome()
     }
+    private fun withConsent(after: () -> Unit) {
+        val prefs = ControlPrefs.prefs(this)
+        if (ControlPrefs.consent(this)) { after(); return }
+        android.app.AlertDialog.Builder(this).setTitle(ControlPrefs.tr("Uso da acessibilidade","Uso de accesibilidad","Accessibility use"))
+            .setMessage(ControlPrefs.tr(
+                "O Scroll Auto usa a acessibilidade para identificar o aplicativo em primeiro plano e executar gestos de deslizar quando você aciona próximo/anterior. O diagnóstico é local; esses dados não são enviados. Use apenas com o veículo estacionado. Você pode parar o controle ou desativar a acessibilidade a qualquer momento.",
+                "Scroll Auto usa accesibilidad para identificar la app en primer plano y deslizar al pulsar siguiente/anterior. El diagnóstico es local y no se envía. Use solo con el vehículo estacionado. Puede detener el control o desactivar accesibilidad.",
+                "Scroll Auto uses accessibility to identify the foreground app and swipe when you press next/previous. Diagnostics are local and not transmitted. Use only while parked. You can stop control or disable accessibility at any time."))
+            .setPositiveButton(ControlPrefs.tr("Concordo","Acepto","I agree")) { _, _ -> prefs.edit().putBoolean("consent_034",true).apply(); after() }
+            .setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun stopControl() {
+        ControlPrefs.parked = false
+        if (MediaButtonDiagnosticService.running) {
+            startService(Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.STOP_TEST"))
+        }
+    }
     private var settingsOpen = false
     private fun base() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(24)); setBackgroundColor(Color.rgb(15,23,28)) }
     private fun display(layout: LinearLayout) {
@@ -50,6 +67,25 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE); isChecked = prefs.getBoolean("reconnect",true)
             setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reconnect",checked).apply() }
         })
+        if (BuildConfig.DEBUG) layout.addView(Switch(this).apply {
+            text = tr("Referência 0.29: áudio silencioso (apenas teste local)", "Referencia 0.29: audio silencioso (solo prueba local)", "0.29 reference: silent audio (local test only)")
+            setTextColor(Color.WHITE); isChecked = ControlPrefs.referenceAudio(this@MainActivity)
+            setOnCheckedChangeListener { _, checked ->
+                stopControl()
+                prefs.edit().putBoolean("reference_audio_034",checked).apply()
+                Toast.makeText(this@MainActivity, tr("Abra novamente um aplicativo para testar o novo modo.", "Abra otra vez una app para probar el modo.", "Open an app again to test the new mode."), Toast.LENGTH_LONG).show()
+                showSettings()
+            }
+        })
+        layout.addView(Switch(this).apply {
+            text = tr("Detectar aplicativo aberto manualmente (teste)", "Detectar app abierta manualmente (prueba)", "Detect manually opened app (test)")
+            setTextColor(Color.WHITE); isChecked = prefs.getBoolean("auto_target_034",false)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_target_034",checked).apply() }
+        })
+        layout.addView(Button(this).apply {
+            text = tr("Ativar acessibilidade","Activar accesibilidad","Enable accessibility")
+            setOnClickListener { withConsent { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
+        })
         layout.addView(Switch(this).apply {
             text = tr("Inverter gestos", "Invertir gestos", "Reverse gestures")
             setTextColor(Color.WHITE); isChecked = prefs.getBoolean("reverse",false)
@@ -74,7 +110,7 @@ class MainActivity : Activity() {
             text = tr("Autodiagnóstico","Autodiagnóstico","Diagnostics")
             setOnClickListener {
                 android.app.AlertDialog.Builder(this@MainActivity).setTitle(text)
-                    .setMessage("Accessibility: ${TikAccessibilityService.instance != null}\nSession: ${MediaButtonDiagnosticService.running}\nParked confirmation: ${ControlPrefs.parked}\nEvents: ${MediaButtonDiagnosticService.eventCount}\n${MediaButtonDiagnosticService.lastEvent}\n${TikAccessibilityService.gestureStatus}\n${MediaButtonDiagnosticService.connections}")
+                    .setMessage("Modo: ${if (ControlPrefs.referenceAudio(this@MainActivity)) "Referência 0.29" else "Sem áudio"}\nConsentimento: ${ControlPrefs.consent(this@MainActivity)}\nAcessibilidade: ${TikAccessibilityService.instance != null}\nEstacionado: ${ControlPrefs.parked}\nSessão: ${MediaButtonDiagnosticService.running}\n${MediaButtonDiagnosticService.sessionState}\n${MediaButtonDiagnosticService.lastFocus}\nEventos: ${MediaButtonDiagnosticService.eventCount}\n${MediaButtonDiagnosticService.summary()}\nÚltimo evento: ${MediaButtonDiagnosticService.lastEvent}\nNavegação: ${MediaButtonDiagnosticService.navigationReceived} / Bloqueados: ${MediaButtonDiagnosticService.navigationBlocked} / Encaminhados: ${MediaButtonDiagnosticService.navigationPassed}\n${MediaButtonDiagnosticService.lastNavigation}\nAlvo ao clicar: ${MediaButtonDiagnosticService.lastTarget}\nGestos solicitados: ${TikAccessibilityService.requestedGestures} / Concluídos: ${TikAccessibilityService.completedGestures} / Recusados: ${TikAccessibilityService.refusedGestures} / Cancelados: ${TikAccessibilityService.cancelledGestures}\n${TikAccessibilityService.gestureStatus}\nConexões: ${MediaButtonDiagnosticService.connections}")
                     .setPositiveButton("OK",null).show()
             }
         })
@@ -116,7 +152,7 @@ class MainActivity : Activity() {
             }
         })
         slider(tr("Sensibilidade de movimento","Sensibilidad de movimiento","Motion sensitivity"),"motion_sensitivity",1,10,5)
-        layout.addView(Button(this).apply { text = ControlPrefs.tr("Parar controle","Detener control","Stop control"); setOnClickListener { ControlPrefs.parked = false; stopService(Intent(this@MainActivity, MediaButtonDiagnosticService::class.java)); showHome() } })
+        layout.addView(Button(this).apply { text = ControlPrefs.tr("Parar controle","Detener control","Stop control"); setOnClickListener { stopControl(); showHome() } })
         layout.addView(TextView(this).apply { text = ControlPrefs.tr("Use somente com o veículo estacionado.","Use solo con el vehículo estacionado.","Use only while parked."); setTextColor(Color.LTGRAY); gravity = Gravity.CENTER; setPadding(0,dp(12),0,0) })
         display(layout)
     }
@@ -185,11 +221,14 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "Aplicativo não instalado", Toast.LENGTH_LONG).show()
                 } else if (TikAccessibilityService.instance == null) {
                     Toast.makeText(this, "Ative o serviço Scroll Auto na acessibilidade e volte", Toast.LENGTH_LONG).show()
-                    startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    withConsent { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 } else {
                     fun openSelected() {
-                        startForegroundService(Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL").putExtra("selected_package", launch.component?.packageName))
-                        startActivity(launch)
+                        withConsent {
+                            val control = Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL").putExtra("selected_package", launch.component?.packageName)
+                            if (ControlPrefs.referenceAudio(this)) startForegroundService(control) else startService(control)
+                            startActivity(launch)
+                        }
                     }
                     if (ControlPrefs.parked) openSelected() else android.app.AlertDialog.Builder(this)
                         .setMessage(tr("Confirma que o veículo está estacionado?","¿Confirma que el vehículo está estacionado?","Confirm the vehicle is parked?"))

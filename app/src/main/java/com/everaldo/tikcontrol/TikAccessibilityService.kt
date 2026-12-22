@@ -6,7 +6,7 @@ import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 
 class TikAccessibilityService : AccessibilityService() {
-    companion object { @Volatile var instance: TikAccessibilityService? = null; private set; @Volatile var gestureStatus = "Aguardando comando"; @Volatile var completedGestures = 0; @Volatile var cancelledGestures = 0 }
+    companion object { @Volatile var instance: TikAccessibilityService? = null; private set; @Volatile var gestureStatus = "Aguardando comando"; @Volatile var requestedGestures = 0; @Volatile var refusedGestures = 0; @Volatile var completedGestures = 0; @Volatile var cancelledGestures = 0 }
     override fun onServiceConnected() { super.onServiceConnected(); instance = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
@@ -22,13 +22,14 @@ class TikAccessibilityService : AccessibilityService() {
     }
 
     fun swipe(next: Boolean) {
-        if (!ControlPrefs.parked) { gestureStatus = "Parked confirmation required"; return }
+        requestedGestures++
+        if (!ControlPrefs.consent(this) || !ControlPrefs.parked) { refusedGestures++; gestureStatus = "Consentimento e estacionamento necessários"; return }
         val prefs = ControlPrefs.prefs(this)
         val forward = next xor prefs.getBoolean("reverse",false)
         val distance = prefs.getInt("distance",45).coerceIn(20,70)/200f
         // Gestos apenas nos aplicativos sociais selecionados.
         val foreground = rootInActiveWindow?.packageName?.toString()
-        if (!ControlPrefs.allowed(this,foreground)) { gestureStatus = "Rede social compatível não está em primeiro plano: $foreground"; return }
+        if (!ControlPrefs.allowed(this,foreground)) { refusedGestures++; gestureStatus = "Rede social compatível não está em primeiro plano: $foreground"; return }
         val dm = resources.displayMetrics
         val x = dm.widthPixels / 2f
         val start = dm.heightPixels * (if (forward) 0.5f+distance else 0.5f-distance)
@@ -38,6 +39,6 @@ class TikAccessibilityService : AccessibilityService() {
             override fun onCompleted(gestureDescription: GestureDescription?) { completedGestures++; gestureStatus = (if (next) "Avanço executado" else "Retorno executado") + " | Total: $completedGestures" }
             override fun onCancelled(gestureDescription: GestureDescription?) { cancelledGestures++; gestureStatus = "Gesto cancelado | Total cancelados: $cancelledGestures" }
         }, null)
-        if (!accepted) gestureStatus = "Gesto recusado"
+        if (!accepted) { refusedGestures++; gestureStatus = "Gesto recusado" }
     }
 }

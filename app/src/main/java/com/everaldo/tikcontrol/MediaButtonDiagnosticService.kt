@@ -21,6 +21,13 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         @Volatile var eventCount = 0
         @Volatile var lastEvent = "Nenhum comando"
         @Volatile var connections = ""
+        @Volatile var navigationReceived = 0
+        @Volatile var navigationBlocked = 0
+        @Volatile var navigationPassed = 0
+        @Volatile var sessionState = "Aguardando"
+        @Volatile var lastFocus = "Nenhuma alteração"
+        @Volatile var lastNavigation = "Nenhum comando"
+        @Volatile var lastTarget = "Nenhum aplicativo"
         private val counts = linkedMapOf<String, Int>()
         @Synchronized fun record(label: String, source: String) {
             eventCount++
@@ -99,7 +106,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private var selected: Social? = null
     private fun installed(s: Social) = s.packages.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
     private fun select(i: Int) {
-        if (!ControlPrefs.parked) return
+        if (!ControlPrefs.consent(this) || !ControlPrefs.parked) return
         val s = socials.getOrNull(i) ?: return
         val pkg = installed(s) ?: return
         val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return
@@ -119,8 +126,17 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun navigate(next: Boolean) {
         // Both hardware and screen commands run on the same main-thread path.
         titleHandler.post {
+            navigationReceived++
             val service = TikAccessibilityService.instance
+            val pkg = service?.rootInActiveWindow?.packageName?.toString()
+            lastTarget = pkg ?: "Indisponível"
+            if (ControlPrefs.prefs(this).getBoolean("auto_target_034", false) && ControlPrefs.allowed(this,pkg)) {
+                selected = socials.firstOrNull { pkg in it.packages }
+            }
             val reason = when {
+                !ControlPrefs.consent(this) -> "Consentimento necessário"
+                audio.mode != AudioManager.MODE_NORMAL -> "Áudio de comunicação ativo"
+                !getSystemService(android.os.PowerManager::class.java).isInteractive -> "Tela desligada"
                 !ControlPrefs.parked -> "Modo estacionado não autorizado"
                 !demoGate.allowed() -> "Demo encerrada"
                 !armed -> "Sessão pausada"
@@ -130,9 +146,13 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
                 else -> null
             }
             if (reason != null) {
+                navigationBlocked++
+                lastNavigation = "Bloqueado: $reason"
                 TikAccessibilityService.gestureStatus = "Comando descartado: $reason"
                 android.util.Log.i("TikControl", TikAccessibilityService.gestureStatus)
             } else {
+                navigationPassed++
+                lastNavigation = if (next) "Avanço enviado à acessibilidade" else "Retorno enviado à acessibilidade"
                 revealShortcuts()
                 service?.swipe(next)
             }
@@ -161,6 +181,9 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .setOnAudioFocusChangeListener { change ->
+                lastFocus = "AudioFocus: $change"
+                // No focus is requested in the no-audio test; ignore stale callbacks.
+                if (!ControlPrefs.referenceAudio(this)) return@setOnAudioFocusChangeListener
                 when (change) {
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                         if (armed) {
@@ -244,6 +267,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION,8000).build())
     }
     private fun publish(playing: Boolean) {
+        sessionState = "armed=$armed | playing=$playing | focusSuspended=$focusSuspended | manualPause=$manuallyPaused"
         updateMetadata()
         session.setPlaybackState(PlaybackStateCompat.Builder().setActions(actions).setActiveQueueItemId(0L)
             .setState(if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,0,if (playing) 1f else 0f).build())
@@ -255,8 +279,17 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
             .setContentIntent(session.controller.sessionActivity).build()
     }
     private fun play() {
-        if (!ControlPrefs.parked || manuallyPaused) { pause(); return }
+        if (!ControlPrefs.consent(this) || !ControlPrefs.parked || manuallyPaused) { pause(); return }
         if (!demoGate.begin()) { pause(); lastEvent = "Demo: aguarde nova conexão Android Auto"; return }
+        if (!ControlPrefs.referenceAudio(this)) {
+            // No playback, no audio focus, no foreground media service claim.
+            pause()
+            armed = true
+            session.isActive = true
+            publish(false)
+            record("Sessão sem áudio (teste)", "Scroll Auto")
+            return
+        }
         if (armed && player?.isPlaying == true) return
         resumeOnFocus = false
         focusSuspended = false
@@ -297,8 +330,8 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { startForeground(7, notification()); manuallyPaused = false; controlMode = true; selected = socials.firstOrNull { it.packages.contains(intent.getStringExtra("selected_package")) }; ControlPrefs.prefs(this).edit().putString("last_package",intent.getStringExtra("selected_package")).apply(); play() }
-        if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { pause(); stopSelf() }
+        if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { if (ControlPrefs.referenceAudio(this)) startForeground(7, notification()); manuallyPaused = false; controlMode = true; selected = socials.firstOrNull { it.packages.contains(intent.getStringExtra("selected_package")) }; ControlPrefs.prefs(this).edit().putString("last_package",intent.getStringExtra("selected_package")).apply(); play() }
+        if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { manuallyPaused = true; pause(); stopSelf() }
         return START_NOT_STICKY
     }
     override fun onDestroy() { titleHandler.removeCallbacks(demoTick); if (BuildConfig.DEMO) demoGate.close(); titleHandler.removeCallbacks(hideShortcuts); titleHandler.removeCallbacks(titleRefresh); pause(); session.release(); running = false; super.onDestroy() }
