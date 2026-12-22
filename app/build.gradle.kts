@@ -1,8 +1,8 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "com.everaldo.tikcontrol"
-    compileSdk = 35
-    defaultConfig { applicationId = "com.everaldo.tikcontrol"; minSdk = 29; targetSdk = 35; versionCode = 34; versionName = "0.34" }
+    compileSdk = 36
+    defaultConfig { applicationId = "com.everaldo.tikcontrol"; minSdk = 29; targetSdk = 36; versionCode = 35; versionName = "0.35" }
     flavorDimensions += "edition"
     productFlavors {
         create("full") { dimension = "edition"; manifestPlaceholders["appLabel"] = "Scroll Auto"; buildConfigField("boolean","DEMO","false") }
@@ -21,5 +21,4 @@ dependencies {
 
 // Retry build 0.27
 
-// This branch is for local validation only; no release APK/AAB can be built.
-androidComponents { beforeVariants(selector().withBuildType("release")) { variant -> variant.enable = false } }
+// Release bundles are unsigned pending owner-controlled signing and policy review.

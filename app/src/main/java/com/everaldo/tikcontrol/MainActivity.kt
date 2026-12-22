@@ -26,6 +26,22 @@ class MainActivity : Activity() {
             .setPositiveButton(ControlPrefs.tr("Concordo","Acepto","I agree")) { _, _ -> prefs.edit().putBoolean("consent_034",true).apply(); after() }
             .setNegativeButton(android.R.string.cancel,null).show()
     }
+    private fun withAudioConsent(after: () -> Unit) {
+        if (!ControlPrefs.referenceAudio(this) || ControlPrefs.audioConsent(this)) { after(); return }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(ControlPrefs.tr("Compatibilidade com o volante","Compatibilidad con el volante","Steering wheel compatibility"))
+            .setMessage(ControlPrefs.tr(
+                "Para receber os comandos do volante, o modo de compatibilidade reproduz um áudio em loop com volume zero e solicita foco de áudio. Isso pode alterar a sessão de mídia ativa. O controle é iniciado por você, somente com o veículo estacionado, e pode ser encerrado em Configurações. O modo sem áudio pode não funcionar no seu veículo.",
+                "Para recibir los comandos del volante, el modo de compatibilidad reproduce audio en bucle a volumen cero y solicita foco de audio. Puede cambiar la sesión multimedia activa. Inicie el control solo con el vehículo estacionado y deténgalo en Configuración. El modo sin audio puede no funcionar.",
+                "To receive steering wheel commands, compatibility mode loops audio at zero volume and requests audio focus. This may change the active media session. Start control only while parked and stop it in Settings. The no-audio mode may not work on your vehicle."))
+            .setPositiveButton(ControlPrefs.tr("Ativar modo compatível","Activar modo compatible","Enable compatibility mode")) { _, _ ->
+                ControlPrefs.prefs(this).edit().putBoolean("silent_audio_consent_035",true).apply()
+                after()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> ControlPrefs.parked = false }
+            .setOnCancelListener { ControlPrefs.parked = false }
+            .show()
+    }
     private fun stopControl() {
         ControlPrefs.parked = false
         if (MediaButtonDiagnosticService.running) {
@@ -67,12 +83,12 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE); isChecked = prefs.getBoolean("reconnect",true)
             setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reconnect",checked).apply() }
         })
-        if (BuildConfig.DEBUG) layout.addView(Switch(this).apply {
-            text = tr("Referência 0.29: áudio silencioso (apenas teste local)", "Referencia 0.29: audio silencioso (solo prueba local)", "0.29 reference: silent audio (local test only)")
+        layout.addView(Switch(this).apply {
+            text = tr("Compatibilidade com o volante (áudio silencioso)", "Compatibilidad con el volante (audio silencioso)", "Steering wheel compatibility (silent audio)")
             setTextColor(Color.WHITE); isChecked = ControlPrefs.referenceAudio(this@MainActivity)
             setOnCheckedChangeListener { _, checked ->
                 stopControl()
-                prefs.edit().putBoolean("reference_audio_034",checked).apply()
+                prefs.edit().putBoolean("reference_audio_034",checked).putBoolean("silent_audio_consent_035",false).apply()
                 Toast.makeText(this@MainActivity, tr("Abra novamente um aplicativo para testar o novo modo.", "Abra otra vez una app para probar el modo.", "Open an app again to test the new mode."), Toast.LENGTH_LONG).show()
                 showSettings()
             }
@@ -225,9 +241,11 @@ class MainActivity : Activity() {
                 } else {
                     fun openSelected() {
                         withConsent {
-                            val control = Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL").putExtra("selected_package", launch.component?.packageName)
-                            if (ControlPrefs.referenceAudio(this)) startForegroundService(control) else startService(control)
-                            startActivity(launch)
+                            withAudioConsent {
+                                val control = Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.START_CONTROL").putExtra("selected_package", launch.component?.packageName)
+                                if (ControlPrefs.referenceAudio(this)) startForegroundService(control) else startService(control)
+                                startActivity(launch)
+                            }
                         }
                     }
                     if (ControlPrefs.parked) openSelected() else android.app.AlertDialog.Builder(this)

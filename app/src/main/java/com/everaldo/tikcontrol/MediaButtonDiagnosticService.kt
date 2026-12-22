@@ -107,6 +107,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun installed(s: Social) = s.packages.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
     private fun select(i: Int) {
         if (!ControlPrefs.consent(this) || !ControlPrefs.parked) return
+        if (ControlPrefs.referenceAudio(this) && !ControlPrefs.audioConsent(this)) { lastEvent = "Autorize o modo compatível no celular"; return }
         val s = socials.getOrNull(i) ?: return
         val pkg = installed(s) ?: return
         val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return
@@ -275,11 +276,16 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("diagnostic","Scroll Auto",NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(this,"diagnostic").setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Scroll Auto").setContentText("Conversor de gestos ativo")
+            .setContentTitle("Scroll Auto").setContentText(ControlPrefs.tr("Controle ativo: áudio silencioso","Control activo: audio silencioso","Control active: silent audio"))
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause),
+                ControlPrefs.tr("Parar","Detener","Stop"),
+                PendingIntent.getService(this, 8, Intent(this, MediaButtonDiagnosticService::class.java).setAction("com.everaldo.tikcontrol.STOP_TEST"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
             .setContentIntent(session.controller.sessionActivity).build()
     }
     private fun play() {
         if (!ControlPrefs.consent(this) || !ControlPrefs.parked || manuallyPaused) { pause(); return }
+        if (ControlPrefs.referenceAudio(this) && !ControlPrefs.audioConsent(this)) { pause(); lastEvent = "Autorize o modo compatível no celular"; return }
         if (!demoGate.begin()) { pause(); lastEvent = "Demo: aguarde nova conexão Android Auto"; return }
         if (!ControlPrefs.referenceAudio(this)) {
             // No playback, no audio focus, no foreground media service claim.
@@ -331,7 +337,7 @@ class MediaButtonDiagnosticService : MediaBrowserServiceCompat() {
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "com.everaldo.tikcontrol.START_TEST" || intent?.action == "com.everaldo.tikcontrol.START_CONTROL") { if (ControlPrefs.referenceAudio(this)) startForeground(7, notification()); manuallyPaused = false; controlMode = true; selected = socials.firstOrNull { it.packages.contains(intent.getStringExtra("selected_package")) }; ControlPrefs.prefs(this).edit().putString("last_package",intent.getStringExtra("selected_package")).apply(); play() }
-        if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { manuallyPaused = true; pause(); stopSelf() }
+        if (intent?.action == "com.everaldo.tikcontrol.STOP_TEST") { manuallyPaused = true; ControlPrefs.parked = false; pause(); stopSelf() }
         return START_NOT_STICKY
     }
     override fun onDestroy() { titleHandler.removeCallbacks(demoTick); if (BuildConfig.DEMO) demoGate.close(); titleHandler.removeCallbacks(hideShortcuts); titleHandler.removeCallbacks(titleRefresh); pause(); session.release(); running = false; super.onDestroy() }

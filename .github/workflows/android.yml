@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [validation-034]
+    branches: [commercial-035]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,21 +16,31 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
       - name: Install Android SDK packages
         run: |
           SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -type f -name sdkmanager | head -n 1)
           if [ -z "$SDKMANAGER" ]; then echo "Android sdkmanager not found"; exit 1; fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
-      - run: gradle :app:assembleFullDebug :app:assembleDemoDebug :app:lintFullDebug :app:lintDemoDebug --stacktrace
+          "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0"
+      - run: gradle :app:assembleFullDebug :app:assembleDemoDebug :app:lintFullDebug :app:lintDemoDebug :app:bundleFullRelease :app:bundleDemoRelease :app:lintFullRelease :app:lintDemoRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: Scroll-Auto-Full-0.34-validation
+          name: Scroll-Auto-Full-0.35-candidate
           path: app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Scroll-Auto-Demo-0.34-validation
+          name: Scroll-Auto-Demo-0.35-candidate
           path: app/build/outputs/apk/demo/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Scroll-Auto-Full-0.35-unsigned-bundle
+          path: app/build/outputs/bundle/fullRelease/*.aab
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Scroll-Auto-Demo-0.35-unsigned-bundle
+          path: app/build/outputs/bundle/demoRelease/*.aab
           if-no-files-found: error
